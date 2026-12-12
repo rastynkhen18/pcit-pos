@@ -290,7 +290,7 @@ export default function POSApp() {
       }, "Shift closed.").then(() => undefined)} />,
     sales: <Sales sales={sales} profiles={profile ? [profile] : []} saleItems={saleItems} />,
     cli: <Clients sales={sales} customers={customers} saleItems={saleItems} />,
-    inv: <Inventory products={products} canManage={profile?.role === "admin"} busy={busy}
+    inv: <Inventory products={products} lowStockThreshold={settings.low_stock_threshold} canManage={profile?.role === "admin"} busy={busy}
       onAdd={product => runAction(async () => {
         if (!supabase) throw new Error("Sign in first.");
         const { error } = await supabase.from("products").insert(product);
@@ -406,6 +406,15 @@ function Dashboard({ profile, products, sales, expenses, settings, onAddExpense 
   const gross = todaySales.reduce((sum, sale) => sum + Number(sale.total), 0);
   const expenseTotal = todayExpenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
   const lowStock = products.filter(product => product.item_type === "product" && product.stock <= settings.low_stock_threshold).length;
+  const lastSevenDays = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() - (6 - index));
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const total = sales.filter(sale => sale.sold_at.slice(0, 10) === key).reduce((sum, sale) => sum + Number(sale.total), 0);
+    return { label: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }), total };
+  });
+  const chartMax = Math.max(1, ...lastSevenDays.map(day => day.total));
 
   async function addExpense(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -423,6 +432,15 @@ function Dashboard({ profile, products, sales, expenses, settings, onAddExpense 
   return <>
     <Stats items={[["Today’s sales", money(gross)], ["Today’s expenses", money(expenseTotal)], ["Today’s net", money(gross - expenseTotal)],
       ["Transactions", String(todaySales.length)], ["Items in stock", String(products.reduce((sum, product) => sum + Number(product.stock), 0))], ["Low stock", String(lowStock)]]} />
+    <Panel>
+      <h2 className="mb-2 text-[17px] font-bold">Last 7 days</h2>
+      <div className="dashboard-bars" aria-label="Daily sales for the last seven days">
+        {lastSevenDays.map(day => <div className="dashboard-bar-column" key={day.label} title={`${day.label}: ${money(day.total)}`}>
+          <div className="dashboard-bar-track"><div className="dashboard-bar" style={{ height: `${Math.max(day.total ? 4 : 1, day.total / chartMax * 100)}%` }} /></div>
+          <small>{day.label}</small>
+        </div>)}
+      </div>
+    </Panel>
     <Panel><h2 className="mb-2 text-[17px] font-bold">Recent sales</h2>
       <Table headings={["Date & time", "Receipt", "Payment", "Total"]} empty="No sales yet">
         {sales.slice(0, 8).map(sale => <tr key={sale.id}><td>{dateTime(sale.sold_at)}</td><td>{sale.receipt_number}</td><td>{sale.payment_method}</td><td>{money(Number(sale.total))}</td></tr>)}
@@ -621,14 +639,33 @@ function Sales({ sales, profiles, saleItems }: { sales: Sale[]; profiles: Profil
 
 function Clients({ sales, customers, saleItems }: { sales: Sale[]; customers: Customer[]; saleItems: SaleItem[] }) {
   const [search, setSearch] = useState("");
+  const [period, setPeriod] = useState<"all" | "week" | "month" | "year">("all");
+  const [namedOnly, setNamedOnly] = useState(false);
+  const now = new Date();
+  const periodStart = period === "week"
+    ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)).toISOString().slice(0, 10)
+    : period === "month"
+      ? new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
+      : period === "year"
+        ? new Date(now.getFullYear(), 0, 1).toISOString().slice(0, 10)
+        : "";
   const clients = sales.map(sale => {
     const customer = customers.find(item => item.id === sale.customer_id);
     const snapshot = sale.customer_snapshot ?? {};
     return { sale, name: customer?.full_name ?? snapshot.full_name ?? "", address: customer?.address ?? snapshot.address ?? "",
       contact: customer?.contact ?? snapshot.contact ?? "", items: saleItems.filter(item => item.sale_id === sale.id).map(item => item.product_name).join(", ") };
-  }).filter(item => `${item.name} ${item.address} ${item.contact} ${item.sale.receipt_number} ${item.items}`.toLowerCase().includes(search.toLowerCase()));
+  }).filter(item => (!periodStart || item.sale.sold_at.slice(0, 10) >= periodStart))
+    .filter(item => !namedOnly || Boolean(item.name.trim()))
+    .filter(item => `${item.name} ${item.address} ${item.contact} ${item.sale.receipt_number} ${item.items}`.toLowerCase().includes(search.toLowerCase()));
   return <Panel><h2 className="mb-2 text-[17px] font-bold">👤 Client Information</h2>
     <p className="mt-0">Client details are saved with each sale as a receipt snapshot.</p>
+    <div className="mb-2 flex flex-wrap items-center gap-2">
+      {(["all", "week", "month", "year"] as const).map(option => <Button key={option} kind={period === option ? "primary" : "ghost"}
+        onClick={() => setPeriod(option)} className="!px-3 !py-1.5">{option === "all" ? "All" : option[0].toUpperCase() + option.slice(1)}</Button>)}
+      <label className="flex items-center gap-2 text-xs text-[#93a1bd]"><input type="checkbox" checked={namedOnly} onChange={event => setNamedOnly(event.target.checked)} /> Named clients only</label>
+      <span className="flex-1" />
+      <Button kind="ghost" onClick={() => window.print()}>🖨️ Print</Button>
+    </div>
     <input className={`${inputClass} mb-2 w-full`} value={search} onChange={event => setSearch(event.target.value)} placeholder="Search name, invoice, address, contact, or item…" />
     <div className="mb-2">Records: <b>{clients.length}</b> · Sales total: <b>{money(clients.reduce((sum, item) => sum + Number(item.sale.total), 0))}</b></div>
     <Table headings={["Date", "Invoice", "Client", "Address", "Contact", "Items", "Payment", "Total"]} empty="No client sales found">
@@ -638,8 +675,8 @@ function Clients({ sales, customers, saleItems }: { sales: Sale[]; customers: Cu
   </Panel>;
 }
 
-function Inventory({ products, canManage, busy, onAdd, onAdjust, onDelete }: {
-  products: Product[]; canManage: boolean; busy: boolean;
+function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onAdjust, onDelete }: {
+  products: Product[]; lowStockThreshold: number; canManage: boolean; busy: boolean;
   onAdd: (product: Omit<Product, "id" | "is_active">) => Promise<boolean>;
   onAdjust: (id: string, delta: number, note: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>;
 }) {
@@ -685,6 +722,12 @@ function Inventory({ products, canManage, busy, onAdd, onAdjust, onDelete }: {
       </form>
     </Panel>}
     <Panel><h2 className="mb-2 text-[17px] font-bold">Inventory ({products.length})</h2>
+      {products.some(product => product.item_type === "product" && product.stock <= lowStockThreshold) &&
+        <p className="mb-2 rounded-lg border border-[#f87171]/40 bg-[#f87171]/10 p-2 font-bold text-[#f87171]">
+          ⚠️ Stock alert ({lowStockThreshold} or below): {products.filter(product =>
+            product.item_type === "product" && product.stock <= lowStockThreshold).map(product =>
+              `${product.name} (${product.stock})`).join(", ")}
+        </p>}
       <input className={`${inputClass} mb-2 w-full`} value={search} onChange={event => setSearch(event.target.value)} placeholder="Search inventory…" />
       <Table headings={["Item", "Barcode", "Type", "Cost", "Price", "Stock", "Tax", ...(canManage ? ["Adjust", ""] : [])]} empty="No inventory items">
         {filtered.map(product => <tr key={product.id}><td>{product.name}</td><td>{product.barcode}</td><td>{product.item_type}</td>
@@ -712,6 +755,27 @@ function Reports({ sales, saleItems, expenses, shifts, products, settings }: {
 }) {
   const [from, setFrom] = useState(new Date().toISOString().slice(0, 10));
   const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
+  const [period, setPeriod] = useState<"daily" | "weekly" | "monthly" | "yearly">("daily");
+
+  function setReportPeriod(next: "daily" | "weekly" | "monthly" | "yearly") {
+    const now = new Date();
+    let start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (next === "weekly") {
+      start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+      end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+    } else if (next === "monthly") {
+      start = new Date(now.getFullYear(), now.getMonth(), 1);
+      end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    } else if (next === "yearly") {
+      start = new Date(now.getFullYear(), 0, 1);
+      end = new Date(now.getFullYear(), 11, 31);
+    }
+    const formatDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    setPeriod(next);
+    setFrom(formatDate(start));
+    setTo(formatDate(end));
+  }
   const rangeSales = sales.filter(sale => sale.sold_at.slice(0, 10) >= from && sale.sold_at.slice(0, 10) <= to);
   const total = rangeSales.reduce((sum, sale) => sum + Number(sale.total), 0);
   const discount = rangeSales.reduce((sum, sale) => sum + Number(sale.discount_amount), 0);
@@ -722,8 +786,11 @@ function Reports({ sales, saleItems, expenses, shifts, products, settings }: {
     .reduce((sum, expense) => sum + Number(expense.amount), 0);
   const lowStock = products.filter(product => product.item_type === "product" && product.stock <= settings.low_stock_threshold);
   return <Panel><h2 className="mb-2 text-[17px] font-bold">{settings.business_name} — Sales Summary</h2>
-    <div className="mb-3 flex flex-wrap items-end gap-2"><Field label="From" type="date" value={from} onChange={setFrom} />
-      <Field label="To" type="date" value={to} onChange={setTo} /><Button kind="ghost" onClick={() => window.print()}>🖨️ Print report</Button></div>
+    <div className="mb-3 flex flex-wrap items-end gap-2"><Field label="From" type="date" value={from} onChange={value => { setPeriod("daily"); setFrom(value); }} />
+      <Field label="To" type="date" value={to} onChange={value => { setPeriod("daily"); setTo(value); }} />
+      {(["daily", "weekly", "monthly", "yearly"] as const).map(option => <Button key={option} kind={period === option ? "primary" : "ghost"}
+        onClick={() => setReportPeriod(option)} className="!px-3">{option[0].toUpperCase() + option.slice(1)}</Button>)}
+      <Button kind="ghost" onClick={() => window.print()}>🖨️ Print report</Button></div>
     <Stats items={[["Transactions", String(rangeSales.length)], ["Gross sales", money(total + discount)], ["Discounts", money(discount)],
       ["Net sales", money(total)], ["Cost of goods", money(cost)], ["Gross profit", money(total - cost)], ["Cash sales", money(cash)], ["Expenses", money(expensesTotal)]]} />
     <h3 className="mb-2 mt-4 font-bold">Sales</h3><Table headings={["Date", "Receipt", "Method", "Total"]} empty="No sales in this period">

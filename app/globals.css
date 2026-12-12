@@ -1207,6 +1207,48 @@ body {
   font-size: 9px;
 }
 
+.dashboard-bars {
+  display: flex;
+  height: 158px;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 4px 28px;
+}
+
+.dashboard-bar-column {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  flex-direction: column;
+  justify-content: flex-end;
+  text-align: center;
+  color: #93a1bd;
+  font-size: 10px;
+}
+
+.dashboard-bar-track {
+  display: flex;
+  height: 120px;
+  align-items: flex-end;
+  border-radius: 6px 6px 0 0;
+  background: rgba(45, 212, 191, 0.08);
+  overflow: hidden;
+}
+
+.dashboard-bar {
+  width: 100%;
+  min-height: 3px;
+  border-radius: 6px 6px 0 0;
+  background: #2dd4bf;
+  transition: height 160ms ease;
+}
+
+.dashboard-bar-column small {
+  margin-top: 6px;
+  white-space: nowrap;
+}
+
 @media (max-width: 900px) {
   .pos-layout {
     grid-template-columns: minmax(0, 1fr);
