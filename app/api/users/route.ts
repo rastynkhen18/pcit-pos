@@ -1,43 +1,36 @@
 import { NextResponse } from "next/server";
-import {
-  createSupabaseAdminClient,
-  createSupabaseServerClient,
-} from "@/lib/supabase/server";
-import { usernameToAuthEmail } from "@/lib/auth";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 type UserInput = {
+  actor_id?: unknown;
   username?: unknown;
   full_name?: unknown;
   role?: unknown;
   password?: unknown;
 };
 
-async function getAdminContext() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { response: NextResponse.json({ error: "Authentication required." }, { status: 401 }) };
+async function getAdminContext(actorId: unknown) {
+  if (typeof actorId !== "string") {
+    return { response: NextResponse.json({ error: "Administrator identity is required." }, { status: 401 }) };
   }
 
+  const supabase = await createSupabaseServerClient();
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("role")
-    .eq("id", user.id)
+    .select("id, role")
+    .eq("id", actorId)
     .single();
 
   if (error || profile?.role !== "admin") {
     return { response: NextResponse.json({ error: "Administrator access required." }, { status: 403 }) };
   }
 
-  return { user, supabase };
+  return { profile, supabase };
 }
 
-export async function GET() {
-  const context = await getAdminContext();
+export async function GET(request: Request) {
+  const actorId = new URL(request.url).searchParams.get("actor_id");
+  const context = await getAdminContext(actorId);
   if ("response" in context) return context.response;
 
   const { data, error } = await context.supabase
@@ -53,31 +46,23 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const context = await getAdminContext();
-  if ("response" in context) return context.response;
-
   let input: UserInput;
   try {
-    input = (await request.json()) as UserInput;
+    input = await request.json() as UserInput;
   } catch {
     return NextResponse.json({ error: "A valid JSON body is required." }, { status: 400 });
   }
 
-  const username = typeof input.username === "string" ? input.username.trim() : "";
+  const context = await getAdminContext(input.actor_id);
+  if ("response" in context) return context.response;
+
+  const username = typeof input.username === "string" ? input.username.trim().toLowerCase() : "";
   const fullName = typeof input.full_name === "string" ? input.full_name.trim() : "";
-  const role = input.role;
-  const password = input.password;
+  const { role, password } = input;
 
-  let email: string;
-  try {
-    email = usernameToAuthEmail(username);
-  } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Invalid username." },
-      { status: 400 },
-    );
+  if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
+    return NextResponse.json({ error: "Username must be 3–40 characters and use only letters, numbers, dots, underscores, or hyphens." }, { status: 400 });
   }
-
   if (!fullName || fullName.length > 120) {
     return NextResponse.json({ error: "Full name is required and must be 120 characters or fewer." }, { status: 400 });
   }
@@ -88,66 +73,37 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
   }
 
-  let admin: ReturnType<typeof createSupabaseAdminClient>;
-  try {
-    admin = createSupabaseAdminClient();
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Server admin client is not configured." }, { status: 503 });
-  }
-  const { data: created, error: createError } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  });
-
-  if (createError || !created.user) {
-    return NextResponse.json(
-      { error: createError?.message ?? "Supabase Auth did not return the new user." },
-      { status: 400 },
-    );
-  }
-
-  const { data: profile, error: profileError } = await admin
+  const { data, error } = await context.supabase
     .from("profiles")
-    .insert({
-      id: created.user.id,
-      username: username.toLowerCase(),
-      full_name: fullName,
-      role,
-    })
+    .insert({ username, full_name: fullName, role, password })
     .select("id, username, full_name, role, created_at")
     .single();
 
-  if (profileError) {
-    const { error: rollbackError } = await admin.auth.admin.deleteUser(created.user.id);
-    if (rollbackError) {
-      console.error("Failed to remove Auth user after profile creation failed:", rollbackError.message);
-    }
-    return NextResponse.json({ error: profileError.message }, { status: 400 });
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  return NextResponse.json({ user: profile }, { status: 201 });
+  return NextResponse.json({ user: data }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
-  const context = await getAdminContext();
-  if ("response" in context) return context.response;
-
-  let input: { id?: unknown; full_name?: unknown; role?: unknown; password?: unknown };
+  let input: UserInput & { id?: unknown };
   try {
-    input = await request.json();
+    input = await request.json() as UserInput & { id?: unknown };
   } catch {
     return NextResponse.json({ error: "A valid JSON body is required." }, { status: 400 });
   }
 
+  const context = await getAdminContext(input.actor_id);
+  if ("response" in context) return context.response;
   if (typeof input.id !== "string") {
     return NextResponse.json({ error: "A profile id is required." }, { status: 400 });
   }
-  if (input.id === context.user.id && input.role === "cashier") {
+  if (input.id === context.profile.id && input.role === "cashier") {
     return NextResponse.json({ error: "You cannot remove your own administrator role." }, { status: 400 });
   }
 
-  const updates: { full_name?: string; role?: "admin" | "cashier" } = {};
+  const updates: { full_name?: string; role?: "admin" | "cashier"; password?: string } = {};
   if (input.full_name !== undefined) {
     if (typeof input.full_name !== "string" || !input.full_name.trim() || input.full_name.length > 120) {
       return NextResponse.json({ error: "Full name must be between 1 and 120 characters." }, { status: 400 });
@@ -160,31 +116,21 @@ export async function PATCH(request: Request) {
     }
     updates.role = input.role;
   }
-  if (input.password !== undefined && (typeof input.password !== "string" || input.password.length < 8)) {
-    return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
-  }
-
-  let admin: ReturnType<typeof createSupabaseAdminClient>;
-  try {
-    admin = createSupabaseAdminClient();
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Server admin client is not configured." }, { status: 503 });
-  }
-  if (Object.keys(updates).length) {
-    const { error } = await admin.from("profiles").update(updates).eq("id", input.id);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  }
-
   if (input.password !== undefined) {
-    if (typeof input.password !== "string") return NextResponse.json({ error: "Invalid password." }, { status: 400 });
-    const { error } = await admin.auth.admin.updateUserById(input.id, { password: input.password });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (typeof input.password !== "string" || input.password.length < 8) {
+      return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
+    }
+    updates.password = input.password;
+  }
+  if (!Object.keys(updates).length) {
+    return NextResponse.json({ error: "No changes were provided." }, { status: 400 });
   }
 
-  const { data, error } = await admin
+  const { data, error } = await context.supabase
     .from("profiles")
-    .select("id, username, full_name, role, created_at")
+    .update(updates)
     .eq("id", input.id)
+    .select("id, username, full_name, role, created_at")
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 

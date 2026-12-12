@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import type { User } from "@supabase/supabase-js";
-import { usernameToAuthEmail } from "@/lib/auth";
+import { normalizeUsername } from "@/lib/auth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 type View = "dash" | "pos" | "shift" | "sales" | "cli" | "inv" | "rep" | "usr" | "set" | "bak";
@@ -126,9 +125,9 @@ export default function POSApp() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const refresh = useCallback(async (client: NonNullable<typeof supabase>, user: User) => {
+  const refresh = useCallback(async (client: NonNullable<typeof supabase>, profileId: string) => {
     const [profileResult, productsResult, shiftsResult, salesResult, customersResult, itemsResult, expensesResult, settingsResult] = await Promise.all([
-      client.from("profiles").select("id, username, full_name, role").eq("id", user.id).single(),
+      client.from("profiles").select("id, username, full_name, role").eq("id", profileId).single(),
       client.from("products").select("*").order("name"),
       client.from("shifts").select("*").order("opened_at", { ascending: false }).limit(500),
       client.from("sales").select("*").order("sold_at", { ascending: false }).limit(1000),
@@ -141,7 +140,7 @@ export default function POSApp() {
     const results = [profileResult, productsResult, shiftsResult, salesResult, customersResult, itemsResult, expensesResult, settingsResult];
     const failed = results.find(result => result.error);
     if (failed?.error) throw failed.error;
-    if (!profileResult.data) throw new Error("This Auth user has no matching public.profiles record.");
+    if (!profileResult.data) throw new Error("No matching profile was found.");
 
     setProfile(profileResult.data as Profile);
     setProducts((productsResult.data ?? []) as Product[]);
@@ -154,56 +153,28 @@ export default function POSApp() {
   }, []);
 
   useEffect(() => {
+    if (!supabase) return;
+    const profileId = window.sessionStorage.getItem("pos_profile_id");
     let active = true;
-    const client = supabase;
-    if (!client) return;
-
-    const activate = async (user: User | null) => {
-      if (!user) {
-        if (active) {
-          setProfile(null);
-          setProducts([]);
-          setShifts([]);
-          setSales([]);
-          setCustomers([]);
-          setSaleItems([]);
-          setExpenses([]);
-          setLoading(false);
-        }
+    const timer = window.setTimeout(() => {
+      if (!profileId) {
+        setLoading(false);
         return;
       }
 
-      if (active) setLoading(true);
-      try {
-        await refresh(client, user);
-        if (active) setNotice(null);
-      } catch (error) {
+      void refresh(supabase, profileId).catch(error => {
         if (active) {
-          setProfile(null);
+          window.sessionStorage.removeItem("pos_profile_id");
           setNotice({ kind: "error", text: errorMessage(error) });
         }
-      } finally {
+      }).finally(() => {
         if (active) setLoading(false);
-      }
-    };
-
-    const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
-      if (event === "INITIAL_SESSION") return;
-      window.setTimeout(() => { void activate(session?.user ?? null); }, 0);
-    });
-
-    void client.auth.getSession().then(({ data, error }) => {
-      if (error) {
-        if (active) setNotice({ kind: "error", text: error.message });
-        if (active) setLoading(false);
-        return;
-      }
-      return activate(data.session?.user ?? null);
-    });
+      });
+    }, 0);
 
     return () => {
       active = false;
-      subscription.unsubscribe();
+      window.clearTimeout(timer);
     };
   }, [refresh, supabase]);
 
@@ -216,20 +187,38 @@ export default function POSApp() {
     const form = new FormData(event.currentTarget);
     try {
       setBusy(true);
-      const email = usernameToAuthEmail(String(form.get("username") ?? ""));
-      const { error } = await supabase.auth.signInWithPassword({ email, password: String(form.get("password") ?? "") });
-      if (error) throw error;
+      setLoading(true);
+      const response = await fetch("/api/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          username: normalizeUsername(String(form.get("username") ?? "")),
+          password: String(form.get("password") ?? ""),
+        }),
+      });
+      const result = await response.json() as { profile?: Profile; error?: string };
+      if (!response.ok || !result.profile) throw new Error(result.error ?? "Unable to log in.");
+      await refresh(supabase, result.profile.id);
+      window.sessionStorage.setItem("pos_profile_id", result.profile.id);
+      setNotice(null);
     } catch (error) {
       setNotice({ kind: "error", text: errorMessage(error) });
     } finally {
+      setLoading(false);
       setBusy(false);
     }
   }
 
   async function signOut() {
-    if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
-    if (error) setNotice({ kind: "error", text: error.message });
+    window.sessionStorage.removeItem("pos_profile_id");
+    setProfile(null);
+    setProducts([]);
+    setShifts([]);
+    setSales([]);
+    setCustomers([]);
+    setSaleItems([]);
+    setExpenses([]);
+    setNotice(null);
   }
 
   async function runAction(action: () => Promise<void>, success?: string): Promise<boolean> {
@@ -248,10 +237,7 @@ export default function POSApp() {
 
   async function reload() {
     if (!supabase || !profile) return;
-    const { data: { user }, error } = await supabase.auth.getUser();
-    if (error) throw error;
-    if (!user) throw new Error("Your session has expired. Please sign in again.");
-    await refresh(supabase, user);
+    await refresh(supabase, profile.id);
   }
 
   const views: Record<View, ReactNode> = {
@@ -264,8 +250,9 @@ export default function POSApp() {
       }, "Expense recorded.")} />,
     pos: <POS products={products} shift={currentShift} settings={settings} busy={busy} onCharge={sale =>
       runAction(async () => {
-        if (!supabase || !currentShift) throw new Error("Open a shift before charging a sale.");
+        if (!supabase || !profile || !currentShift) throw new Error("Open a shift before charging a sale.");
         const { error } = await supabase.rpc("process_pos_sale", {
+          p_cashier_id: profile.id,
           p_receipt_number: `PCT-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
           p_shift_id: currentShift.id,
           p_customer: sale.customer,
@@ -302,8 +289,10 @@ export default function POSApp() {
         await reload();
       }, "Product saved.")}
       onAdjust={(productId, delta, note) => runAction(async () => {
-        if (!supabase) throw new Error("Sign in first.");
-        const { error } = await supabase.rpc("adjust_product_stock", { p_product_id: productId, p_quantity_delta: delta, p_note: note });
+        if (!supabase || !profile) throw new Error("Sign in first.");
+        const { error } = await supabase.rpc("adjust_product_stock", {
+          p_product_id: productId, p_quantity_delta: delta, p_note: note, p_changed_by: profile.id,
+        });
         if (error) throw error;
         await reload();
       }, "Stock updated.")}
@@ -704,13 +693,15 @@ function Users({ currentUser, busy }: { currentUser: Profile | null; busy: boole
   const [passwords, setPasswords] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState("");
   const [feedback, setFeedback] = useState("");
+  const actorId = currentUser?.id ?? "";
 
   const loadUsers = useCallback(async () => {
-    const response = await fetch("/api/users");
+    if (!actorId) throw new Error("Sign in first.");
+    const response = await fetch(`/api/users?actor_id=${encodeURIComponent(actorId)}`);
     const result = await response.json() as { users?: Profile[]; error?: string };
     if (!response.ok) throw new Error(result.error ?? "Unable to load users.");
     setUsers(result.users ?? []);
-  }, []);
+  }, [actorId]);
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadUsers().catch(error => setLoadError(errorMessage(error))); }, 0);
     return () => window.clearTimeout(timer);
@@ -718,10 +709,12 @@ function Users({ currentUser, busy }: { currentUser: Profile | null; busy: boole
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!actorId) throw new Error("Sign in first.");
     const form = event.currentTarget;
     const data = new FormData(form);
     const response = await fetch("/api/users", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
-      username: data.get("username"), full_name: data.get("full_name"), role: data.get("role"), password: data.get("password"),
+      actor_id: actorId, username: data.get("username"), full_name: data.get("full_name"),
+      role: data.get("role"), password: data.get("password"),
     }) });
     const result = await response.json() as { error?: string };
     if (!response.ok) throw new Error(result.error ?? "Unable to create user.");
@@ -730,11 +723,12 @@ function Users({ currentUser, busy }: { currentUser: Profile | null; busy: boole
     setFeedback("User created.");
   }
   async function saveUser(user: Profile) {
+    if (!actorId) throw new Error("Sign in first.");
     const password = passwords[user.id];
     const response = await fetch("/api/users", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: user.id, role: user.role, password: password || undefined }),
+      body: JSON.stringify({ actor_id: actorId, id: user.id, role: user.role, password: password || undefined }),
     });
     const result = await response.json() as { error?: string };
     if (!response.ok) throw new Error(result.error ?? "Unable to update user.");
@@ -743,7 +737,7 @@ function Users({ currentUser, busy }: { currentUser: Profile | null; busy: boole
     setFeedback("User updated.");
   }
   return <><Panel><h2 className="mb-2 text-[17px] font-bold">Add cashier / user</h2>
-    <p className="text-xs text-[#93a1bd]">Passwords are sent securely to Supabase Auth and are never saved in profiles.</p>
+    <p className="text-xs text-[#93a1bd]">This sample project stores account passwords in the profiles table.</p>
     <form onSubmit={event => { void submit(event).catch(error => setLoadError(errorMessage(error))); }} className="flex flex-wrap items-end gap-2">
       <input name="full_name" aria-label="Full name" placeholder="Full name" className={inputClass} required />
       <input name="username" aria-label="Username" placeholder="Username" className={inputClass} autoComplete="off" required />
@@ -810,7 +804,10 @@ function Backup({ supabase, role }: { supabase: ReturnType<typeof getSupabaseBro
       const entries = await Promise.all(tables.map(async table => {
         const rows: unknown[] = [];
         for (let offset = 0; offset < 5000; offset += 1000) {
-          const { data, error: queryError } = await supabase.from(table).select("*").range(offset, offset + 999);
+          const query = table === "profiles"
+            ? supabase.from(table).select("id, username, full_name, role, created_at")
+            : supabase.from(table).select("*");
+          const { data, error: queryError } = await query.range(offset, offset + 999);
           if (queryError) throw queryError;
           rows.push(...(data ?? []));
           if (!data || data.length < 1000) break;

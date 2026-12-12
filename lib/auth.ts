@@ -1,4 +1,4 @@
-export function usernameToAuthEmail(username: string) {
+export function normalizeUsername(username: string) {
   const normalized = username.trim().toLowerCase();
 
   if (!/^[a-z0-9._-]{3,40}$/.test(normalized)) {
@@ -7,5 +7,5 @@ export function usernameToAuthEmail(username: string) {
     );
   }
 
-  return `${normalized}@pos.proactive.local`;
+  return normalized;
 }
