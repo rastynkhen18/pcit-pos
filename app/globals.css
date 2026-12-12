@@ -33,12 +33,15 @@ body {
   .receipt-print,
   .receipt-print *,
   .report-print,
-  .report-print * {
+  .report-print *,
+  .barcode-print,
+  .barcode-print * {
     visibility: visible !important;
   }
 
   .receipt-print,
-  .report-print {
+  .report-print,
+  .barcode-print {
     position: absolute !important;
     inset: 0 auto auto 0 !important;
     width: 100% !important;
@@ -94,6 +97,124 @@ body {
   margin-top: 18px;
 }
 
+.barcode-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.72);
+  padding: 16px;
+}
+
+.barcode-print {
+  width: min(100%, 820px);
+  align-self: flex-start;
+  border-radius: 12px;
+  background: #fff;
+  padding: 16px;
+  color: #111;
+}
+
+.barcode-label-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.barcode-label-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3mm;
+  justify-content: flex-start;
+}
+
+.barcode-label {
+  width: 60mm;
+  min-height: 28mm;
+  break-inside: avoid;
+  border: 1px dotted #999;
+  padding: 2mm;
+  color: #000;
+  text-align: center;
+  font: 10px Arial, sans-serif;
+}
+
+.barcode-label svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 3px auto 0;
+}
+
+.inventory-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.inventory-selection-bar small {
+  color: #93a1bd;
+}
+
+.inventory-row {
+  cursor: pointer;
+}
+
+.inventory-row:hover td {
+  background: rgba(45, 212, 191, 0.08);
+}
+
+.inventory-row-selected td {
+  background: rgba(45, 212, 191, 0.16);
+}
+
+.inventory-row-selected:hover td {
+  background: rgba(45, 212, 191, 0.24);
+}
+
+.inventory-row-selected:focus-visible {
+  outline: 2px solid #2dd4bf;
+  outline-offset: -2px;
+}
+
+.inventory-checkbox {
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  accent-color: #2dd4bf;
+}
+
+.inventory-thumb {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #0a1120;
+  font-size: 24px;
+}
+
+@media (max-width: 600px) {
+  .barcode-label-controls {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .barcode-label {
+    width: calc(50% - 2mm);
+    min-width: 55mm;
+  }
+}
+
 @media print {
   .print-hide {
     display: none !important;
@@ -123,6 +244,24 @@ body {
 
   .receipt-actions {
     display: none;
+  }
+
+  .barcode-modal-backdrop {
+    display: block;
+    overflow: visible;
+    background: #fff;
+    padding: 0;
+  }
+
+  .barcode-print {
+    width: 100%;
+    max-width: none;
+    border-radius: 0;
+    padding: 0;
+  }
+
+  .barcode-label-grid {
+    gap: 3mm;
   }
 }
 

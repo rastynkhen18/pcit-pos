@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Image from "next/image";
+import JsBarcode from "jsbarcode";
 import { normalizeUsername } from "@/lib/auth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
@@ -91,10 +92,10 @@ function Panel({ children, className = "" }: { children: ReactNode; className?: 
   return <section className={`${panelClass} ${className}`}>{children}</section>;
 }
 
-function Table({ headings, children, empty }: { headings: string[]; children?: ReactNode; empty?: string }) {
+function Table({ headings, children, empty }: { headings: ReactNode[]; children?: ReactNode; empty?: string }) {
   const hasRows = children != null && (!Array.isArray(children) || children.length > 0);
   return <div className="overflow-x-auto"><table className={tableClass}><thead><tr>{headings.map((heading, index) =>
-    <th key={`${heading}-${index}`}>{heading}</th>)}</tr></thead>
+    <th key={index}>{heading}</th>)}</tr></thead>
     <tbody>{hasRows ? children : <tr><td colSpan={headings.length}>{empty ?? "No records found."}</td></tr>}</tbody>
   </table></div>;
 }
@@ -318,10 +319,13 @@ export default function POSApp() {
       }, "Stock updated.")}
       onDelete={productId => runAction(async () => {
         if (!supabase) throw new Error("Sign in first.");
-        const { error } = await supabase.from("products").delete().eq("id", productId);
+        const deletion = supabase.from("products").delete();
+        const { error } = Array.isArray(productId)
+          ? await deletion.in("id", productId)
+          : await deletion.eq("id", productId);
         if (error) throw error;
         await reload();
-      }, "Product deleted.")} />,
+      }, Array.isArray(productId) ? "Selected products deleted." : "Product deleted.")} />,
     rep: <Reports sales={sales} saleItems={saleItems} expenses={expenses} shifts={shifts} products={products} settings={settings} />,
     usr: <Users currentUser={profile} busy={busy} />,
     set: <SettingsPanel settings={settings} canManage={profile?.role === "admin"} busy={busy} onSave={next =>
@@ -810,17 +814,72 @@ function Clients({ sales, customers, saleItems }: { sales: Sale[]; customers: Cu
   </Panel>;
 }
 
+function isValidEan13(value: string) {
+  if (!/^\d{13}$/.test(value)) return false;
+  const checksum = [...value.slice(0, 12)].reduce((sum, digit, index) =>
+    sum + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
+  return (10 - checksum % 10) % 10 === Number(value[12]);
+}
+
+function BarcodeSymbol({ value, height = 40 }: { value: string; height?: number }) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const supported = isValidEan13(value) || /^[\x20-\x7E]+$/.test(value);
+  useEffect(() => {
+    if (!svgRef.current || !supported) return;
+    JsBarcode(svgRef.current, value, {
+      format: isValidEan13(value) ? "EAN13" : "CODE128",
+      height, fontSize: 12, margin: 4, displayValue: true,
+    });
+  }, [height, supported, value]);
+  return supported ? <svg ref={svgRef} aria-label={`Barcode ${value}`} />
+    : <small role="alert" className="block text-[#b42318]">Barcode must use standard printable characters.</small>;
+}
+
+function BarcodeLabelDialog({ item, onClose }: {
+  item: { name: string; price: number; barcode: string }; onClose: () => void;
+}) {
+  const [count, setCount] = useState(12);
+  return <div className="barcode-modal-backdrop" role="presentation" onMouseDown={event => {
+    if (event.target === event.currentTarget) onClose();
+  }}>
+    <div className="barcode-print" role="dialog" aria-modal="true" aria-labelledby="barcode-dialog-title">
+      <style>{`@media print { @page { size: letter portrait; margin: 12.7mm; } }`}</style>
+      <div className="barcode-label-controls print-hide">
+        <div><h2 id="barcode-dialog-title" className="mb-1 text-[17px] font-bold">Print barcode labels</h2>
+          <label className="text-xs text-[#93a1bd]">Labels (max 24 per Letter page)
+            <input className={`${inputClass} ml-2 w-24`} type="number" min={1} max={24} value={count}
+              onChange={event => setCount(Math.min(24, Math.max(1, Number(event.target.value) || 1)))} />
+          </label>
+        </div>
+        <div className="flex gap-2"><Button kind="ghost" onClick={onClose}>Close</Button>
+          <Button onClick={() => window.print()}>🖨️ Print labels</Button></div>
+      </div>
+      <div className="barcode-label-grid">
+        {Array.from({ length: count }, (_, index) => <div className="barcode-label" key={index}>
+          <b>{item.name}</b><br />{money(item.price)}<BarcodeSymbol value={item.barcode} />
+        </div>)}
+      </div>
+    </div>
+  </div>;
+}
+
 function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpdate, onAdjust, onDelete }: {
   products: Product[]; lowStockThreshold: number; canManage: boolean; busy: boolean;
   onAdd: (product: Omit<Product, "id" | "is_active">) => Promise<boolean>;
   onUpdate: (id: string, product: Omit<Product, "id" | "is_active" | "stock">) => Promise<boolean>;
-  onAdjust: (id: string, delta: number, note: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>;
+  onAdjust: (id: string, delta: number, note: string) => Promise<boolean>;
+  onDelete: (id: string | string[]) => Promise<boolean>;
 }) {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [itemType, setItemType] = useState<"product" | "service">("product");
   const [taxType, setTaxType] = useState<Product["tax_type"]>("T");
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [imagePath, setImagePath] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [barcodeLabels, setBarcodeLabels] = useState<{ name: string; price: number; barcode: string } | null>(null);
+  const [formError, setFormError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   const existingCategories = products.map(product => product.category?.trim()).filter((category): category is string =>
     category !== undefined && category !== "" && !inventoryCategories.includes(category));
   const categories = [...new Set([...existingCategories, ...inventoryCategories])];
@@ -834,7 +893,7 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
       name: String(data.get("name")).trim(), barcode: String(data.get("barcode")).trim(),
       category: String(data.get("category") ?? "").trim() || null, serial_number: String(data.get("serial_number") ?? "").trim() || null,
       item_type: itemType, price: Number(data.get("price")), cost: Number(data.get("cost")),
-      tax_type: taxType, image_path: String(data.get("image_path") ?? "").trim() || null,
+      tax_type: taxType, image_path: imagePath?.trim() || null,
     };
     const saved = editingProduct
       ? await onUpdate(editingProduct.id, values)
@@ -844,14 +903,16 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
       setEditingProduct(null);
       setItemType("product");
       setTaxType("T");
+      setImagePath(null);
+      setFormError("");
     }
   }
   function generateBarcode() {
     let barcode = "";
     do {
-      const random = new Uint32Array(1);
-      crypto.getRandomValues(random);
-      barcode = `PCT${Date.now()}${String(random[0] % 100000).padStart(5, "0")}`;
+      const body = `20${String(Date.now()).slice(-6)}${String(Math.floor(Math.random() * 9000) + 1000)}`;
+      const checksum = [...body].reduce((sum, digit, index) => sum + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
+      barcode = `${body}${(10 - checksum % 10) % 10}`;
     } while (products.some(product => product.barcode === barcode && product.id !== editingProduct?.id));
     const barcodeInput = document.querySelector<HTMLInputElement>("[name='barcode']");
     if (barcodeInput) {
@@ -859,9 +920,90 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
       barcodeInput.focus();
     }
   }
+  function toggleSelected(productId: string) {
+    setSelectedIds(current => {
+      const next = new Set(current);
+      if (next.has(productId)) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
+  }
+  function removeSelected(productId: string) {
+    setSelectedIds(current => {
+      const next = new Set(current);
+      next.delete(productId);
+      return next;
+    });
+  }
+  function selectVisible(checked: boolean) {
+    setSelectedIds(current => {
+      const next = new Set(current);
+      filtered.forEach(product => checked ? next.add(product.id) : next.delete(product.id));
+      return next;
+    });
+  }
+  async function deleteSelected() {
+    if (!selectedIds.size) return;
+    const ids = [...selectedIds];
+    if (!window.confirm(`Delete ${ids.length} selected item(s)? This cannot be undone.`)) return;
+    if (await onDelete(ids)) setSelectedIds(new Set());
+  }
+  function showBarcodeLabels(item: { name: string; price: number; barcode: string }) {
+    if (!item.barcode.trim()) {
+      setFormError("Generate or enter a barcode first.");
+      return;
+    }
+    setFormError("");
+    setBarcodeLabels(item);
+  }
+  function printFormBarcode() {
+    const form = formRef.current;
+    if (!form) return;
+    const data = new FormData(form);
+    const barcode = String(data.get("barcode") ?? "").trim();
+    if (!barcode) {
+      setFormError("Generate or scan a barcode before printing labels.");
+      return;
+    }
+    showBarcodeLabels({
+      name: String(data.get("name") ?? "").trim() || "Item",
+      price: Number(data.get("price")) || 0,
+      barcode,
+    });
+  }
+  function prepareImage(file: File | undefined) {
+    if (!file) return;
+    setFormError("");
+    const reader = new FileReader();
+    reader.onerror = () => setFormError("Unable to read the selected image.");
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        setFormError("Unable to read the selected image.");
+        return;
+      }
+      const preview = new window.Image();
+      preview.onerror = () => setFormError("The selected file is not a valid image.");
+      preview.onload = () => {
+        const scale = Math.min(1, 240 / Math.max(preview.width, preview.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(preview.width * scale));
+        canvas.height = Math.max(1, Math.round(preview.height * scale));
+        const context = canvas.getContext("2d");
+        if (!context) {
+          setFormError("Unable to prepare the selected image.");
+          return;
+        }
+        context.drawImage(preview, 0, 0, canvas.width, canvas.height);
+        setImagePath(canvas.toDataURL("image/jpeg", 0.8));
+      };
+      preview.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+  const allVisibleSelected = filtered.length > 0 && filtered.every(product => selectedIds.has(product.id));
   return <>
     {canManage && <Panel><h2 className="mb-2 text-[17px] font-bold">{editingProduct ? "Edit item" : "Add item"}</h2>
-      <form key={editingProduct?.id ?? "new"} onSubmit={event => void submitProduct(event)}>
+      <form key={editingProduct?.id ?? "new"} ref={formRef} onSubmit={event => void submitProduct(event)}>
         <div className="flex flex-wrap items-end gap-2">
           <Field name="name" label="Name" value={editingProduct?.name ?? ""} required />
           <Field name="price" label="Price ₱" type="number" min={0} step={0.01} value={editingProduct?.price ?? ""} required />
@@ -879,14 +1021,26 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
           <SelectField label="Tax type" value={taxType} onChange={value => setTaxType(value as Product["tax_type"])} options={[{ value: "T", label: "VATable (T)" }, { value: "X", label: "VAT Exempt (X)" }, { value: "Z", label: "Zero-rated (Z)" }]} />
           <Field name="barcode" label="Barcode" value={editingProduct?.barcode ?? ""} required placeholder="Scan or type barcode" />
           <SelectField label="Item type" value={itemType} onChange={value => setItemType(value as "product" | "service")} options={[{ value: "product", label: "Product" }, { value: "service", label: "Service" }]} />
-          <Field name="image_path" label="Product image URL (optional)" value={editingProduct?.image_path ?? ""} placeholder="https://…" />
+          <label className="block min-w-[180px] flex-1"><span className={labelClass}>Photo (optional)</span>
+            <input type="file" accept="image/*" className={`${inputClass} w-full`} onChange={event => prepareImage(event.target.files?.[0])} />
+          </label>
+          <Field label="Image URL (optional)" value={imagePath?.startsWith("data:image/") ? "" : imagePath ?? ""}
+            onChange={setImagePath} placeholder="https://…" />
         </div>
+        {imagePath && <div className="mt-2 flex items-center gap-2"><Image src={imagePath} alt="Product preview" width={72} height={72}
+          unoptimized className="h-[72px] w-[72px] rounded-lg border border-[#23304d] object-cover" />
+          <Button kind="ghost" onClick={() => setImagePath(null)}>Remove photo</Button>
+        </div>}
+        {formError && <p role="alert" className="text-[#f87171]">{formError}</p>}
         <p className="my-3 flex flex-wrap gap-2"><Button kind="ghost" onClick={generateBarcode}>Generate barcode</Button>
+          <Button kind="ghost" onClick={printFormBarcode}>🖨️ Print barcode</Button>
           <Button type="submit" disabled={busy}>{editingProduct ? "Save changes" : "Save item"}</Button>
           {editingProduct && <Button kind="ghost" onClick={() => {
             setEditingProduct(null);
             setItemType("product");
             setTaxType("T");
+            setImagePath(null);
+            setFormError("");
           }}>Cancel edit</Button>}
         </p>
       </form>
@@ -903,33 +1057,75 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
         <SelectField label="Category" value={selectedCategory} onChange={setSelectedCategory}
           options={[{ value: "", label: "All categories" }, ...categories.map(category => ({ value: category, label: category }))]} />
       </div>
-      <Table headings={["Item", "Barcode", "Type", "Cost", "Price", "Stock", "Tax", ...(canManage ? ["Adjust", ""] : [])]} empty="No inventory items">
-        {filtered.map(product => <tr key={product.id}><td><span className="flex items-center gap-2">
-          {product.image_path ? <Image src={product.image_path} alt="" width={40} height={40} unoptimized className="h-10 w-10 rounded-md object-cover"
-            onError={event => { event.currentTarget.hidden = true; }} /> : <span aria-hidden="true" className="text-xl">📦</span>}
-          <span>{product.name}<small className="block text-[#93a1bd]">{product.category ?? ""}</small></span></span></td><td>{product.barcode}</td><td>{product.item_type}</td>
-          <td>{money(Number(product.cost))}</td><td>{money(Number(product.price))}</td><td>{product.stock}</td><td>{product.tax_type}</td>
-          {canManage && <><td><form className="flex gap-1" onSubmit={event => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const data = new FormData(form);
-            void onAdjust(product.id, Number(data.get("delta")), String(data.get("note") ?? "")).then(saved => {
-              if (saved) form.reset();
-            });
-          }}><input name="delta" type="number" required className={`${inputClass} w-[70px]`} aria-label={`Stock change for ${product.name}`} placeholder="+/-" />
-            <input name="note" className={`${inputClass} w-[100px]`} aria-label={`Stock note for ${product.name}`} placeholder="Note" /><Button type="submit" disabled={busy}>Apply</Button></form></td>
-            <td className="whitespace-nowrap"><Button kind="ghost" disabled={busy} onClick={() => {
-              setEditingProduct(product);
-              setItemType(product.item_type);
-              setTaxType(product.tax_type);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}>Edit</Button>{" "}
-            <Button kind="danger" disabled={busy} onClick={() => {
-              if (window.confirm(`Delete ${product.name}?`)) void onDelete(product.id);
-            }}>Delete</Button></td></>}
+      {canManage && <div className="inventory-selection-bar">
+        <b>{selectedIds.size} selected</b>
+        <Button kind="ghost" className="!px-2 !py-1" onClick={() => selectVisible(true)}>Select all{search || selectedCategory ? " (shown)" : ""}</Button>
+        <Button kind="ghost" className="!px-2 !py-1" onClick={() => setSelectedIds(new Set())}>Clear selection</Button>
+        <Button kind="danger" className="!px-2 !py-1" disabled={busy || selectedIds.size === 0} onClick={() => void deleteSelected()}>
+          🗑 Delete selected ({selectedIds.size})
+        </Button>
+        <small>Tip: click a row to select it.</small>
+      </div>}
+      <Table headings={[
+        ...(canManage ? [<input key="select-visible" type="checkbox" className="inventory-checkbox" checked={allVisibleSelected}
+          aria-label="Select all shown inventory items" onChange={event => selectVisible(event.target.checked)} />] : []),
+        "Item", "Barcode", "Cost", "Price", "Stock", ...(canManage ? ["Adjust", "Actions"] : []),
+      ]} empty="No inventory items">
+        {filtered.map(product => <tr key={product.id} className={canManage ? `inventory-row ${selectedIds.has(product.id) ? "inventory-row-selected" : ""}` : ""}
+          aria-selected={canManage ? selectedIds.has(product.id) : undefined}
+          tabIndex={canManage ? 0 : undefined}
+          onClick={canManage ? () => toggleSelected(product.id) : undefined}
+          onKeyDown={canManage ? event => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              toggleSelected(product.id);
+            }
+          } : undefined}>
+          {canManage && <td onClick={event => event.stopPropagation()}><input type="checkbox" className="inventory-checkbox"
+            checked={selectedIds.has(product.id)} onChange={() => toggleSelected(product.id)}
+            aria-label={`Select ${product.name}`} /></td>}
+          <td><span className="flex items-center gap-2">
+            <span className="inventory-thumb">{product.image_path
+              ? <Image src={product.image_path} alt="" width={44} height={44} unoptimized className="h-11 w-11 rounded-md object-cover"
+                onError={event => { event.currentTarget.hidden = true; }} />
+              : "📦"}</span>
+            <span>{product.name}<small className="block text-[#93a1bd]">
+              {product.category ?? "Uncategorized"} · {product.tax_type}{product.serial_number ? ` · SN ${product.serial_number}` : ""}
+            </small></span></span></td>
+          <td>{product.barcode}</td><td>{money(Number(product.cost))}</td><td>{money(Number(product.price))}</td>
+          <td className={product.item_type === "product" && product.stock <= lowStockThreshold ? "font-bold text-[#f87171]" : ""}>{product.stock}</td>
+          {canManage && <>
+            <td onClick={event => event.stopPropagation()}><form className="flex min-w-[255px] gap-1" onSubmit={event => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const data = new FormData(form);
+              void onAdjust(product.id, Number(data.get("delta")), String(data.get("note") ?? "")).then(saved => {
+                if (saved) form.reset();
+              });
+            }}><input name="delta" type="number" required className={`${inputClass} w-[70px]`} aria-label={`Stock change for ${product.name}`} placeholder="+/-" />
+              <input name="note" className={`${inputClass} w-[100px]`} aria-label={`Stock note for ${product.name}`} placeholder="Note" /><Button type="submit" disabled={busy}>Apply</Button></form></td>
+            <td className="whitespace-nowrap" onClick={event => event.stopPropagation()}>
+              <Button kind="ghost" className="!px-2 !py-1" disabled={busy} onClick={() => showBarcodeLabels({
+                name: product.name, price: Number(product.price), barcode: product.barcode,
+              })}>Barcode</Button>{" "}
+              <Button kind="ghost" className="!px-2 !py-1" disabled={busy} onClick={() => {
+                setEditingProduct(product);
+                setImagePath(product.image_path);
+                setItemType(product.item_type);
+                setTaxType(product.tax_type);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}>Edit</Button>{" "}
+              <Button kind="danger" className="!px-2 !py-1" disabled={busy} onClick={() => {
+                if (window.confirm(`Delete ${product.name}?`)) void onDelete(product.id).then(deleted => {
+                  if (deleted) removeSelected(product.id);
+                });
+              }}>Delete</Button>
+            </td>
+          </>}
         </tr>)}
       </Table>
     </Panel>
+    {barcodeLabels && <BarcodeLabelDialog item={barcodeLabels} onClose={() => setBarcodeLabels(null)} />}
   </>;
 }
 
