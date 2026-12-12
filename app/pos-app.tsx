@@ -55,7 +55,19 @@ const tableClass = "w-full border-collapse text-left max-[800px]:text-[12.5px] [
 const money = (value: number) => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(value || 0);
 const dateTime = (value: string) => new Date(value).toLocaleString();
 const localDateKey = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Something went wrong.";
+function errorMessage(error: unknown) {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === "string" && error.trim()) return error;
+  if (error && typeof error === "object") {
+    if ("message" in error && typeof error.message === "string" && error.message.trim()) return error.message;
+    if ("error_description" in error && typeof error.error_description === "string" && error.error_description.trim()) {
+      return error.error_description;
+    }
+  }
+  return "Something went wrong.";
+}
+const randomHex = (length = 4) => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(length)),
+  byte => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
 
 function Field({ name, label, value, onChange, type = "text", placeholder, min, max, step, required, readOnly, autoComplete }: {
   name?: string;
@@ -263,12 +275,13 @@ export default function POSApp() {
         if (error) throw error;
         await reload();
       }, "Expense recorded.")} />,
-    pos:     <POS products={products} shift={currentShift} settings={settings} busy={busy} onCharge={sale =>
+    pos:     <POS products={products} shift={currentShift} settings={settings} busy={busy}
+      onError={message => setNotice({ kind: "error", text: message })} onCharge={sale =>
       runAction(async () => {
         if (!supabase || !profile || !currentShift) throw new Error("Open a shift before charging a sale.");
         const { error } = await supabase.rpc("process_pos_sale", {
           p_cashier_id: profile.id,
-          p_receipt_number: `PCT-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+          p_receipt_number: `PCT-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}-${randomHex()}`,
           p_shift_id: currentShift.id,
           p_customer: sale.customer,
           p_items: sale.items,
@@ -518,8 +531,8 @@ function Stats({ items }: { items: [string, string][] }) {
     <div key={name} className="rounded-[10px] bg-[#111b31] p-[10px]">{name}<b className="block text-xl">{value}</b></div>)}</div>;
 }
 
-function POS({ products, shift, settings, busy, onCharge }: {
-  products: Product[]; shift: Shift | null; settings: Settings; busy: boolean;
+function POS({ products, shift, settings, busy, onError, onCharge }: {
+  products: Product[]; shift: Shift | null; settings: Settings; busy: boolean; onError: (message: string) => void;
   onCharge: (sale: { customer: Record<string, string>; items: { product_id: string; quantity: number }[]; discountType: string | null;
     discountInput: number; payment: Payment; reference: string; amountPaid: number }) => Promise<boolean>;
 }) {
@@ -555,22 +568,26 @@ function POS({ products, shift, settings, busy, onCharge }: {
   }
 
   async function charge() {
-    if (!shift) throw new Error("Open your shift before charging a sale.");
-    if (!cart.length) throw new Error("Add at least one product to the sale.");
-    if (payment === "Cash" && Number(cash) < total) throw new Error("Cash received is less than the sale total.");
-    const amountPaid = payment === "Cash" || payment === "Credit" ? Number(cash) || 0 : total;
-    const saved = await onCharge({
-      customer,
-      items: cart.map(line => ({ product_id: line.product.id, quantity: line.quantity })),
-      discountType, discountInput: Number(discountInput) || 0, payment,
-      reference: reference.trim(), amountPaid,
-    });
-    if (!saved) return;
-    setCart([]);
-    setCash("");
-    setReference("");
-    setCustomer({ full_name: "", address: "", contact: "", tin: "", business_style: "" });
-    setDiscountInput("0");
+    try {
+      if (!shift) throw new Error("Open your shift before charging a sale.");
+      if (!cart.length) throw new Error("Add at least one product to the sale.");
+      if (payment === "Cash" && Number(cash) < total) throw new Error("Cash received is less than the sale total.");
+      const amountPaid = payment === "Cash" || payment === "Credit" ? Number(cash) || 0 : total;
+      const saved = await onCharge({
+        customer,
+        items: cart.map(line => ({ product_id: line.product.id, quantity: line.quantity })),
+        discountType, discountInput: Number(discountInput) || 0, payment,
+        reference: reference.trim(), amountPaid,
+      });
+      if (!saved) return;
+      setCart([]);
+      setCash("");
+      setReference("");
+      setCustomer({ full_name: "", address: "", contact: "", tin: "", business_style: "" });
+      setDiscountInput("0");
+    } catch (error) {
+      onError(errorMessage(error));
+    }
   }
 
   return <div className="pos-layout">

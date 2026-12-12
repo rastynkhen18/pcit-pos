@@ -397,3 +397,5 @@ set
   full_name = excluded.full_name,
   password = excluded.password,
   role = excluded.role;
+
+notify pgrst, 'reload schema';
