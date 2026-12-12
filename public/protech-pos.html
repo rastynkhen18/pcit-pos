@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <title>Proactive Computer Trading POS</title>
+    <meta name="claude:search"
+        content="Point of sale (POS) system for retail shops with admin and cashier logins, inventory, barcode scanner input and barcode generator, discounts, Cash, GCash, Bank Transfer and Credit payments, shift open and close, backups, printable sales reports and receipts with optional TIN. Client Information records searchable by weekly, monthly and yearly period. Dark touch-friendly theme with a dashboard, 7-day sales chart and quick-cash buttons.">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0f766e">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="PROTECH POS">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+    <style>
+        :root {
+            --bg: #eef1f6;
+            --card: #fff;
+            --tx: #14213d;
+            --mu: #667085;
+            --br: #d5dbe6;
+            --pr: #0b2a5b;
+            --pt: #fff;
+            --ac: #1d4ed8;
+            --ok: #15803d;
+            --er: #b42318;
+            box-sizing: border-box;
+            padding-top: env(safe-area-inset-top, 0px);
+            padding-bottom: env(safe-area-inset-bottom, 0px)
+        }
+
+        @media(prefers-color-scheme:dark) {
+            :root:not([data-theme="light"]) {
+                --bg: #0d1424;
+                --card: #16203a;
+                --tx: #e8edf8;
+                --mu: #9aa6c0;
+                --br: #2a3758;
+                --pr: #274b94;
+                --ac: #6ea0ff;
+                --ok: #4ade80;
+                --er: #f87171
+            }
+        }
+
+        :root[data-theme="dark"] {
+            --bg: #0d1424;
+            --card: #16203a;
+            --tx: #e8edf8;
+            --mu: #9aa6c0;
+            --br: #2a3758;
+            --pr: #274b94;
+            --ac: #6ea0ff;
+            --ok: #4ade80;
+            --er: #f87171
+        }
+
+        * {
+            box-sizing: inherit
+        }
+
+        html {
+            scroll-padding-top: env(safe-area-inset-top, 0px)
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--tx);
+            font: 14px/1.4 system-ui, Segoe UI, Arial, sans-serif
+        }
+
+        header {
+            background: var(--pr);
+            color: var(--pt);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 14px;
+            flex-wrap: wrap
+        }
+
+        header img {
+            height: 36px;
+            max-width: 120px;
+            object-fit: contain;
+            background: #fff;
+            border-radius: 6px;
+            padding: 2px
+        }
+
+        header b {
+            font-size: 16px
+        }
+
+        header .sp {
+            flex: 1
+        }
+
+        nav {
+            display: flex;
+            gap: 4px;
+            background: var(--card);
+            border-bottom: 1px solid var(--br);
+            padding: 6px 10px;
+            overflow-x: auto
+        }
+
+        nav button {
+            border: 0;
+            background: none;
+            color: var(--tx);
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap
+        }
+
+        nav button.on {
+            background: var(--pr);
+            color: var(--pt)
+        }
+
+        main {
+            padding: 12px;
+            max-width: 1400px;
+            margin: auto
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--br);
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 12px
+        }
+
+        h2 {
+            margin: 0 0 8px;
+            font-size: 17px
+        }
+
+        h3 {
+            margin: 10px 0 6px;
+            font-size: 14px
+        }
+
+        input,
+        select,
+        textarea {
+            background: var(--bg);
+            color: var(--tx);
+            border: 1px solid var(--br);
+            border-radius: 8px;
+            padding: 8px;
+            font: inherit;
+            max-width: 100%
+        }
+
+        input:focus,
+        select:focus,
+        textarea:focus {
+            outline: 2px solid var(--ac)
+        }
+
+        label {
+            display: block;
+            font-size: 12px;
+            color: var(--mu);
+            margin: 6px 0 2px
+        }
+
+        .btn {
+            background: var(--pr);
+            color: var(--pt);
+            border: 0;
+            border-radius: 8px;
+            padding: 9px 14px;
+            font-weight: 600;
+            cursor: pointer
+        }
+
+        .btn.g {
+            background: var(--bg);
+            color: var(--tx);
+            border: 1px solid var(--br)
+        }
+
+        .btn.r {
+            background: var(--er);
+            color: #fff
+        }
+
+        .btn.ok {
+            background: var(--ok);
+            color: #fff
+        }
+
+        .btn.sm {
+            padding: 4px 9px;
+            font-size: 12px
+        }
+
+        .row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: flex-end
+        }
+
+        .row>* {
+            flex: 1;
+            min-width: 120px
+        }
+
+        .pos {
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 12px
+        }
+
+        @media(max-width:900px) {
+            .pos {
+                grid-template-columns: 1fr
+            }
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 8px
+        }
+
+        .it {
+            background: var(--card);
+            border: 1px solid var(--br);
+            border-radius: 10px;
+            padding: 10px;
+            text-align: left;
+            cursor: pointer;
+            color: var(--tx);
+            min-height: 76px
+        }
+
+        .it:hover {
+            border-color: var(--ac)
+        }
+
+        .it b {
+            display: block
+        }
+
+        .it small {
+            color: var(--mu)
+        }
+
+        .sc {
+            width: 100%;
+            font-size: 18px;
+            padding: 12px;
+            margin-bottom: 10px
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse
+        }
+
+        th,
+        td {
+            padding: 6px 8px;
+            border-bottom: 1px solid var(--br);
+            text-align: left
+        }
+
+        th {
+            font-size: 12px;
+            color: var(--mu)
+        }
+
+        .r {
+            text-align: right
+        }
+
+        .wrap {
+            overflow-x: auto
+        }
+
+        .pm {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px
+        }
+
+        .pm button.on {
+            background: var(--ac);
+            color: #fff
+        }
+
+        .tot {
+            font-size: 26px;
+            font-weight: 800;
+            text-align: right;
+            color: var(--ac)
+        }
+
+        .ln {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 0;
+            border-bottom: 1px dashed var(--br)
+        }
+
+        .ln span {
+            flex: 1
+        }
+
+        .ickb {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+            accent-color: var(--ac)
+        }
+
+        tr.sl td {
+            background: color-mix(in srgb, var(--ac) 20%, transparent)
+        }
+
+        .invt tr[onclick] {
+            cursor: pointer
+        }
+
+        .invt tr[onclick]:hover td {
+            background: color-mix(in srgb, var(--ac) 8%, transparent)
+        }
+
+        .invt tr.sl:hover td {
+            background: color-mix(in srgb, var(--ac) 26%, transparent)
+        }
+
+        .k {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 8px
+        }
+
+        .k div {
+            background: var(--bg);
+            border-radius: 10px;
+            padding: 10px
+        }
+
+        .k b {
+            font-size: 20px;
+            display: block
+        }
+
+        #modal {
+            position: fixed;
+            inset: 0;
+            background: #0009;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 9;
+            padding: 12px
+        }
+
+        #modal>div {
+            background: #fff;
+            color: #111;
+            border-radius: 12px;
+            padding: 16px;
+            max-height: 92vh;
+            overflow: auto;
+            min-width: 300px;
+            max-width: 96vw
+        }
+
+        .rc {
+            width: 300px;
+            font: 12px/1.35 monospace;
+            color: #000
+        }
+
+        .rc hr {
+            border: 0;
+            border-top: 1px dashed #000
+        }
+
+        .rc .c {
+            text-align: center
+        }
+
+        .rc .t {
+            display: flex;
+            justify-content: space-between
+        }
+
+        .rc img {
+            display: block;
+            margin: 0 auto 6px
+        }
+
+        .rc .fl {
+            display: flex;
+            gap: 4px;
+            margin-top: 12px;
+            align-items: flex-end
+        }
+
+        .rc .fl i {
+            flex: 1;
+            border-bottom: 1px solid #000;
+            height: 14px
+        }
+
+        .rc .hd {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 700
+        }
+
+        #toast {
+            position: fixed;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #111;
+            color: #fff;
+            padding: 10px 16px;
+            border-radius: 8px;
+            display: none;
+            z-index: 99
+        }
+
+        .lg {
+            max-width: 360px;
+            margin: 8vh auto
+        }
+
+        .logoBox {
+            border: 1px dashed var(--br);
+            border-radius: 10px;
+            padding: 8px;
+            display: inline-block;
+            background: #fff
+        }
+
+        .shell {
+            display: flex;
+            min-height: 100vh
+        }
+
+        .cont {
+            flex: 1;
+            min-width: 0
+        }
+
+        .side {
+            width: 196px;
+            background: linear-gradient(180deg, #0b2a5b, #071a3a);
+            color: #fff;
+            padding: 12px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            flex-shrink: 0
+        }
+
+        .side .br {
+            text-align: center;
+            padding: 6px 4px 14px;
+            font-weight: 700;
+            font-size: 12px;
+            border-bottom: 1px solid #fff3;
+            margin-bottom: 8px
+        }
+
+        .side .br img {
+            display: block;
+            margin: 0 auto 6px;
+            height: 54px;
+            max-width: 100%;
+            object-fit: contain;
+            background: #fff;
+            border-radius: 8px;
+            padding: 3px
+        }
+
+        .side button {
+            border: 0;
+            background: none;
+            color: #cfd9ee;
+            text-align: left;
+            padding: 10px 12px;
+            border-radius: 10px;
+            font: 600 14px system-ui, sans-serif;
+            cursor: pointer
+        }
+
+        .side button:hover {
+            background: #ffffff1a
+        }
+
+        .side button.on {
+            background: #fff;
+            color: #0b2a5b
+        }
+
+        header {
+            background: var(--card);
+            color: var(--tx);
+            border-bottom: 1px solid var(--br)
+        }
+
+        .th {
+            height: 84px;
+            border-radius: 8px;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden
+        }
+
+        .th img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover
+        }
+
+        .mini .th {
+            height: 44px;
+            font-size: 22px !important;
+            margin: 0
+        }
+
+        .it {
+            padding: 8px
+        }
+
+        .it .p {
+            color: var(--ac);
+            font-weight: 700
+        }
+
+        .chips {
+            display: flex;
+            gap: 6px;
+            overflow-x: auto;
+            margin-bottom: 10px
+        }
+
+        .chips button {
+            border: 1px solid var(--br);
+            background: var(--card);
+            color: var(--tx);
+            border-radius: 20px;
+            padding: 6px 14px;
+            cursor: pointer;
+            white-space: nowrap;
+            font-weight: 600
+        }
+
+        .chips button.on {
+            background: var(--ac);
+            color: #fff;
+            border-color: var(--ac)
+        }
+
+        .pos>.card {
+            position: sticky;
+            top: 8px;
+            align-self: start
+        }
+
+        .hero {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            min-height: 100vh
+        }
+
+        .hero .l {
+            background: linear-gradient(160deg, #0b2a5b, #1d4ed8);
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            text-align: center
+        }
+
+        .hero .rr {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px
+        }
+
+        @media(max-width:800px) {
+            .shell {
+                flex-direction: column
+            }
+
+            .side {
+                width: auto;
+                flex-direction: row;
+                overflow-x: auto;
+                padding: 6px
+            }
+
+            .side .br {
+                display: none
+            }
+
+            .side button {
+                white-space: nowrap
+            }
+
+            .hero {
+                grid-template-columns: 1fr
+            }
+
+            .hero .l {
+                display: none
+            }
+        }
+
+        body {
+            --bg: #0a1120;
+            --card: #111b31;
+            --tx: #e8edf8;
+            --mu: #93a1bd;
+            --br: #23304d;
+            --pr: #0f766e;
+            --ac: #2dd4bf;
+            --ok: #22c55e;
+            --er: #f87171;
+            --pt: #fff
+        }
+
+        .side {
+            background: linear-gradient(180deg, #0c2b2e, #07171a)
+        }
+
+        .side button.on {
+            color: #0f766e
+        }
+
+        .hero .l {
+            background: linear-gradient(160deg, #0c2b2e, #0f766e)
+        }
+
+        .chips button.on,
+        .pm button.on {
+            color: #04211f;
+            background: var(--ac);
+            border-color: var(--ac)
+        }
+
+        .kp {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 6px;
+            margin: 6px 0
+        }
+
+        .bars {
+            display: flex;
+            align-items: flex-end;
+            gap: 8px;
+            height: 140px
+        }
+
+        .bars div {
+            flex: 1;
+            background: var(--ac);
+            border-radius: 6px 6px 0 0;
+            min-height: 3px;
+            position: relative
+        }
+
+        .bars small {
+            position: absolute;
+            bottom: -18px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            color: var(--mu)
+        }
+
+        @media print {
+
+            .np,
+            header,
+            nav {
+                display: none !important
+            }
+
+            body {
+                background: #fff;
+                --tx: #000;
+                --mu: #444;
+                --br: #bbb;
+                --card: #fff;
+                --bg: #fff;
+                --ac: #000
+            }
+
+            body.mo #app {
+                display: none
+            }
+
+            body.mo #modal {
+                position: static;
+                background: none;
+                display: block !important
+            }
+
+            #modal>div {
+                max-height: none;
+                padding: 0
+            }
+
+            .card {
+                border: 0;
+                padding: 0
+            }
+        }
+
+        .lt {
+            width: 7.5in;
+            margin: auto;
+            font: 12px/1.35 Arial, sans-serif;
+            color: #000;
+            background: #fff
+        }
+
+        .lt table {
+            width: 100%;
+            border-collapse: collapse
+        }
+
+        .lt th,
+        .lt td {
+            border-bottom: 1px solid #999;
+            padding: 2px 4px;
+            color: #000
+        }
+
+        .lt th {
+            font-size: 11px;
+            border-bottom: 2px solid #000
+        }
+
+        .lt .hd2 {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px
+        }
+
+        .lt .tr {
+            display: flex;
+            justify-content: space-between
+        }
+
+        .lb {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 3mm;
+            width: 7.5in
+        }
+
+        .lb div {
+            border: 1px dotted #999;
+            padding: 2mm;
+            width: 60mm;
+            text-align: center;
+            font: 10px Arial;
+            color: #000;
+            background: #fff;
+            break-inside: avoid
+        }
+
+        .lt .cdb {
+            margin: 8px 0 4px;
+            padding: 6px 8px;
+            border: 1px solid #999;
+            border-radius: 4px
+        }
+
+        .lt .cdr {
+            display: flex;
+            gap: 6px;
+            margin-top: 3px
+        }
+
+        .lt .cdr b {
+            white-space: nowrap
+        }
+
+        .ce {
+            flex: 1;
+            white-space: pre-line;
+            min-width: 80px;
+            background: #fff8c5;
+            border-radius: 3px;
+            padding: 0 4px;
+            outline: none
+        }
+
+        .ce:empty:before {
+            content: attr(data-ph);
+            color: #8a8a8a
+        }
+
+        .ce:focus {
+            background: #fff3a0
+        }
+
+        .cdn {
+            background: var(--bg);
+            border: 1px dashed var(--br);
+            border-radius: 8px;
+            margin: 8px 0;
+            padding: 6px 8px
+        }
+
+        .cdn summary {
+            cursor: pointer;
+            font-weight: 600
+        }
+
+        .cdn input {
+            width: 100%;
+            margin-top: 4px
+        }
+
+        @media print {
+
+            .lt,
+            .lb {
+                width: 100% !important
+            }
+
+            .ce {
+                background: none !important;
+                padding: 0
+            }
+
+            .ce:empty:before {
+                content: none
+            }
+
+            .lt .cdr:has(.ce:empty) {
+                display: none
+            }
+
+            .lt .cdb:not(:has(.ce:not(:empty))) {
+                display: none
+            }
+
+            .lt .cdb {
+                border: 0;
+                padding: 0
+            }
+        }
+
+        /* ALL-DEVICE LAYOUT: phone, tablet, desktop */
+        html {
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%
+        }
+
+        body {
+            overscroll-behavior-y: contain;
+            -webkit-tap-highlight-color: transparent
+        }
+
+        button,
+        .it,
+        .chips button,
+        tr[onclick] {
+            touch-action: manipulation
+        }
+
+        .shell,
+        .hero {
+            min-height: 100vh;
+            min-height: 100dvh
+        }
+
+        @media(pointer:coarse) {
+
+            .btn,
+            .side button,
+            .chips button,
+            nav button {
+                min-height: 44px
+            }
+
+            .btn.sm {
+                min-height: 36px;
+                padding: 6px 12px
+            }
+
+            input,
+            select,
+            textarea {
+                min-height: 42px
+            }
+
+            .ickb {
+                width: 26px;
+                height: 26px
+            }
+        }
+
+        @media(max-width:900px) {
+            .pos>.card {
+                position: static
+            }
+
+            .k {
+                grid-template-columns: repeat(auto-fit, minmax(130px, 1fr))
+            }
+        }
+
+        @media(max-width:800px) {
+
+            input,
+            select,
+            textarea {
+                font-size: 16px
+            }
+
+            main {
+                padding: 8px
+            }
+
+            .card {
+                padding: 10px;
+                border-radius: 10px
+            }
+
+            header {
+                padding: 6px 10px;
+                gap: 8px;
+                position: sticky;
+                top: 0;
+                z-index: 5
+            }
+
+            .side {
+                position: sticky;
+                top: 0;
+                z-index: 4;
+                gap: 6px;
+                -webkit-overflow-scrolling: touch
+            }
+
+            main .card:has(table) {
+                overflow-x: auto
+            }
+
+            table {
+                font-size: 12.5px
+            }
+
+            th,
+            td {
+                padding: 5px 6px
+            }
+
+            .row>* {
+                min-width: 100px
+            }
+
+            .tot {
+                font-size: 22px
+            }
+
+            .grid {
+                grid-template-columns: repeat(auto-fill, minmax(110px, 1fr))
+            }
+
+            .lg {
+                margin: 3vh auto
+            }
+        }
+
+        @media(max-width:600px) {
+            .kp {
+                grid-template-columns: repeat(2, 1fr)
+            }
+
+            #modal {
+                padding: 6px;
+                align-items: flex-start
+            }
+
+            #modal>div {
+                min-width: 0;
+                width: 100%;
+                max-height: 96vh;
+                max-height: 96dvh;
+                padding: 12px
+            }
+
+            .rc {
+                width: 100%;
+                max-width: 300px
+            }
+
+            .pm {
+                grid-template-columns: 1fr 1fr
+            }
+
+            header .btn {
+                padding: 6px 8px
+            }
+
+            #toast {
+                width: calc(100% - 24px);
+                text-align: center;
+                bottom: calc(12px + env(safe-area-inset-bottom, 0px))
+            }
+        }
+
+        @media(max-width:400px) {
+            .btn {
+                padding: 8px 10px
+            }
+
+            .grid {
+                grid-template-columns: repeat(2, 1fr)
+            }
+        }
+    </style>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+</head>
+
+<body>
+    <div id="app"></div>
+    <div id="modal">
+        <div id="mb"></div>
+    </div>
+    <div id="toast"></div>
+    <script id="seed" type="application/json">null</script>
+    <script>
+        const SEED = (() => {try {return JSON.parse(document.getElementById('seed').textContent)} catch (x) {return null} })();
+        const DEF2 = ['THIS SERVES AS AN OFFICIAL RECEIPT', 'Thank you! Please come again.'].join('\n'), K = 'pct_pos_fresh1', $ = s => document.querySelector(s), m2 = n => '₱' + (+n || 0).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        const e = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+        const LF = 'Thank you for your purchase!\nThis serves as your official receipt.';
+        const gen = () => {let c; do {const b = '20' + String(Date.now()).slice(-6) + String(Math.floor(Math.random() * 9e3 + 1e3)); let t = 0;[...b].forEach((d, i) => t += d * (i % 2 ? 3 : 1)); c = b + ((10 - t % 10) % 10)} while (S && S.items && S.items.some(x => x.code === c)); return c};
+        const day = t => new Date(t).toLocaleDateString('en-CA'), today = () => day(Date.now());
+        function setRange() {const [y, m, d] = R.a.split('-').map(Number), D = new Date(y, m - 1, d); let f = D, t = D; if (R.p === 'w') {const w = (D.getDay() + 6) % 7; f = new Date(y, m - 1, d - w); t = new Date(y, m - 1, d - w + 6)} else if (R.p === 'm') {f = new Date(y, m - 1, 1); t = new Date(y, m, 0)} else if (R.p === 'y') {f = new Date(y, 0, 1); t = new Date(y, 11, 31)} R.f = day(f); R.t = day(t)}
+        function setP(p) {R.p = p; R.a = today(); setRange(); render()}
+        function shiftP(n) {const [y, m, d] = R.a.split('-').map(Number); R.a = day(R.p === 'y' ? new Date(y + n, m - 1, 1) : R.p === 'm' ? new Date(y, m - 1 + n, 1) : new Date(y, m - 1, d + n * (R.p === 'w' ? 7 : 1))); setRange(); render()}
+        const def = () => ({co: {name: 'PROACTIVE COMPUTER TRADING', addr: '', contact: '', tin: '', vtin: '', min: '', sn: '', showTin: false, logo: '', fit: 'contain', lh: 70, foot: 'Thank you for shopping with us!', lfoot: null, llogo: '', drw: false}, users: [{u: 'admin', p: 'admin123', n: 'Administrator', r: 'admin'}], items: [], sales: [], shifts: [], exp: [], eid: 1, seq: 1, iid: 1, sid: 1, bk: []});
+        let S; try {S = JSON.parse(localStorage.getItem(K))} catch (x) { } S = S || (SEED && SEED.users ? JSON.parse(JSON.stringify(SEED)) : null) || def(); S.names = S.names || {}; S.exp = S.exp || []; S.eid = S.eid || 1; S.bk = S.bk || []; if (SEED && SEED.ts && SEED.ts > (S.seedTs || 0) && SEED.users && SEED.users.length) {S.users = JSON.parse(JSON.stringify(SEED.users)); S.seedTs = SEED.ts; try {localStorage.setItem(K, JSON.stringify(S))} catch (x) { } }
+        let U = null, V = 'pos', cart = [], cust = {n: '', a: '', c: '', t: '', b: ''}, disc = {t: 'p', v: 0}, pay = 'Cash', q = '', R = {f: today(), t: today(), c: '', p: 'd', a: today()}, edit = null;
+        const save = () => {try {localStorage.setItem(K, JSON.stringify(S))} catch (x) {toast('Storage full - use a smaller logo or delete old backups')} };
+        function toast(t) {const n = $('#toast'); n.textContent = t; n.style.display = 'block'; clearTimeout(n._t); n._t = setTimeout(() => n.style.display = 'none', 2800)}
+        function snap() {S.bk.unshift({t: Date.now(), d: JSON.stringify({...S, bk: []})}); S.bk = S.bk.slice(0, 5)}
+        const shift = () => S.shifts.find(s => s.cashier === U.u && !s.end);
+        const admin = () => U && U.r === 'admin';
+        function login() {const u = S.users.find(x => x.u === $('#lu').value.trim() && x.p === $('#lp').value); if (!u) return toast('Wrong username or password'); U = u; V = u.r === 'admin' ? 'dash' : 'pos'; render()}
+        function logout() {U = null; cart = []; render()}
+        function modal(h) {$('#mb').innerHTML = h; $('#modal').style.display = 'flex'; document.body.classList.add('mo'); bars()}
+        function closeM() {$('#modal').style.display = 'none'; document.body.classList.remove('mo')}
+        function bars() {document.querySelectorAll('svg.bc').forEach(s => {const c = s.dataset.c, h = +s.dataset.h || 50; try {JsBarcode(s, c, {format: /^\d{13}$/.test(c) ? 'EAN13' : 'CODE128', height: h, fontSize: 13, margin: 4})} catch (x) {try {JsBarcode(s, c, {format: 'CODE128', height: h, fontSize: 13, margin: 4})} catch (y) { } } })}
+        function logoImg(h) {const c = S.co; return c.logo ? `<img src="${c.logo}" style="height:${h || c.lh}px;width:${h ? 'auto' : '100%'};max-width:100%;object-fit:${c.fit}" alt="logo">` : ''}
+        const ILL = '<svg viewBox="0 0 240 180" width="260"><rect x="30" y="100" width="180" height="60" rx="8" fill="#fff" opacity=".95"/><rect x="50" y="40" width="100" height="70" rx="8" fill="#0b2a5b" stroke="#fff" stroke-width="4"/><rect x="60" y="50" width="80" height="40" rx="4" fill="#60a5fa"/><path d="M68 80l16-14 14 10 22-20 12 8" stroke="#fff" stroke-width="4" fill="none"/><rect x="150" y="70" width="50" height="40" rx="6" fill="#fff"/><rect x="156" y="76" width="38" height="12" rx="2" fill="#15803d"/><g fill="#0b2a5b"><circle cx="162" cy="98" r="3"/><circle cx="172" cy="98" r="3"/><circle cx="182" cy="98" r="3"/><circle cx="192" cy="98" r="3"/></g><rect x="60" y="125" width="120" height="8" rx="4" fill="#0b2a5b" opacity=".2"/></svg>';
+        function render() {
+            ensBc(); const A = $('#app');
+            if (!U) {A.innerHTML = `<div class="hero"><div class="l" ${S.co.cover ? 'style="padding:0"' : ''}>${S.co.cover ? coverImg() : ILL}${S.co.cover && S.co.ct === false ? '' : `<h1 style="margin:10px 0 4px">${e(S.co.name)}</h1><div>Retail Point of Sale</div>`}</div><div class="rr"><div class="card lg" style="width:100%"><div style="text-align:center">${logoImg(80)}<h2>${e(S.co.name)}</h2><small>Point of Sale – please log in</small></div><label>📷 Scan barcode to log in</label><input id="lb" style="width:100%" placeholder="Click here, then scan your badge" autofocus autocomplete="off" onkeydown="if(event.key==='Enter')loginBc()"><p style="text-align:center;margin:8px 0 0"><small>— or log in with username —</small></p><label>Username</label><input id="lu" style="width:100%"><label>Password</label><div style="display:flex;gap:6px"><input id="lp" type="password" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter')login()"><button class="btn g sm" type="button" onclick="eye('lp')" title="Show / hide password">👁</button></div><p><button class="btn" style="width:100%" onclick="login()">Log in</button></p><p style="text-align:center;margin:0"><a href="#" onclick="forgot();return false" style="color:var(--ac);font-size:12px">Forgot admin password?</a></p><p style="text-align:center"><button class="btn g sm" onclick="toggleFs()">⛶ Full screen</button></p></div></div></div>`; return }
+            const tabs = [['pos', '🛒 POS'], ['shift', '⏱ Shift'], ['sales', '🧾 Sales'], ['cli', '👤 Clients']].concat(admin() ? [['inv', '📦 Inventory'], ['rep', '📊 Reports'], ['usr', '👥 Users'], ['set', '⚙️ Settings'], ['bak', '💾 Backup']] : []);
+            if (admin()) tabs.unshift(['dash', '🏠 Dashboard']); const sh = shift();
+            A.innerHTML = `<div class="shell"><aside class="side np"><div class="br">${S.co.logo ? logoImg(54) : ''}${e(S.co.name)}</div>${tabs.map(t => `<button class="${V === t[0] ? 'on' : ''}" onclick="V='${t[0]}';edit=null;render()">${t[1]}</button>`).join('')}</aside><div class="cont"><header class="np"><b>${(tabs.find(t => t[0] === V) || [])[1]}</b><span class="sp"></span><span>${e(U.n)} (${U.r}) · ${sh ? 'Shift open' : 'No shift'}</span><button class="btn g sm" onclick="toggleFs()" title="Full screen">⛶ Full screen</button> <button class="btn g sm" onclick="logout()">Log out</button></header><main>${views[V]()}</main></div></div>`;
+            if (V === 'pos') {const s = $('#sc'); if (s) {s.value = q; if (!matchMedia('(pointer:coarse)').matches) s.focus()} } bars()
+        }
+        /* POS */
+        function tot() {const sub = cart.reduce((a, l) => a + l.price * l.qty, 0); let d = disc.t === 'p' ? sub * Math.min(Math.max(disc.v, 0), 100) / 100 : Math.min(Math.max(disc.v, 0), sub); d = Math.round(d * 100) / 100; return {sub, d, total: Math.round((sub - d) * 100) / 100}}
+        function add(id) {const i = S.items.find(x => x.id === id), l = cart.find(x => x.id === id); if (!i) return; if ((l ? l.qty : 0) + 1 > i.stock) return toast('Not enough stock: ' + i.name); l ? l.qty++ : cart.push({id, name: i.name, price: i.price, op: i.price, cost: i.cost || 0, qty: 1, tx: i.tx || 'T', sn: i.sn || ''}); render()}
+        const isSvc = l => /^services?$/i.test(String((S.items.find(x => x.id === l.id) || {}).cat || '').trim());
+        function editLine(id) {const l = cart.find(x => x.id === id); if (!l || !isSvc(l)) return; modal(`<div class="np" style="min-width:min(380px,86vw)"><h2>Edit service for this sale</h2><label>Description</label><textarea id="el_n" rows="3" style="width:100%">${e(l.name)}</textarea><label>Price ₱ (each)</label><input id="el_p" type="number" min="0" step="0.01" style="width:100%" value="${l.price}"><p><small>Only this sale changes. The inventory price stays ${m2(l.op != null ? l.op : l.price)}.</small></p><p><button class="btn g" onclick="closeM()">Cancel</button> <button class="btn ok" onclick="saveLine(${id})">Apply</button></p></div>`)}
+        function saveLine(id) {const l = cart.find(x => x.id === id), n = $('#el_n').value.trim(), pv = $('#el_p').value, p = +pv; if (!l || !isSvc(l)) return; if (!n) return toast('Enter a description'); if (pv === '' || !(p >= 0)) return toast('Enter a valid price'); l.name = n; l.price = Math.round(p * 100) / 100; closeM(); render()}
+        function qty(id, d) {const l = cart.find(x => x.id === id), i = S.items.find(x => x.id === id); l.qty += d; if (l.qty > i.stock) {l.qty = i.stock; toast('Stock limit')} if (l.qty <= 0) cart = cart.filter(x => x.id !== id); render()}
+        function scan(ev) {q = ev.target.value; if (ev.key === 'Enter') {const i = S.items.find(x => x.code === q.trim()); if (i) {q = ''; add(i.id)} else if (q.trim()) {toast('No exact barcode match – showing search')} } else {clearTimeout(scan.t); scan.t = setTimeout(render, 250)} }
+        function setPay(p) {pay = p; render()}
+        function qc(n) {const i = $('#tn'); i.value = n ? (+i.value || 0) + n : tot().total; calc()}
+        function calc() {const t = tot().total, n = +($('#tn') || {}).value || 0; $('#chg').textContent = m2(Math.max(n - t, 0))}
+        function charge() {
+            if (!shift()) return toast('Open your shift first (Shift tab)'); if (!cart.length) return toast('Cart is empty');
+            const T = tot(), tn = +($('#tn') || {}).value || 0, rf = ($('#rf') || {}).value || (pay === 'Credit' ? cust.n : '');
+            if (pay === 'Cash' && tn < T.total) return toast('Cash received is less than total');
+            if (pay === 'Credit' && !rf.trim()) return toast('Enter customer name for Credit');
+            if (pay !== 'Cash' && pay !== 'Credit' && !rf.trim()) return toast('Enter reference number');
+            cart.forEach(l => {S.items.find(x => x.id === l.id).stock -= l.qty});
+            const s = {id: 'S' + String(S.sid++).padStart(6, '0'), t: Date.now(), cashier: U.u, cn: U.n, shift: shift().id, lines: cart.map(l => ({...l})), sub: T.sub, disc: T.d, dtxt: disc.t === 'p' ? disc.v + '%' : 'manual', total: T.total, pay, ref: rf, paid: pay === 'Cash' ? tn : T.total, change: pay === 'Cash' ? tn - T.total : 0};
+            const cu = {n: cust.n.trim(), a: cust.a.trim(), c: cust.c.trim(), t: cust.t.trim(), b: cust.b.trim()}; if (Object.values(cu).some(Boolean)) s.cust = cu;
+            S.sales.push(s); if (S.sales.length % 10 === 0) snap(); save(); if (pay === 'Cash' && S.co.drw && port) drwOpen(); cart = []; cust = {n: '', a: '', c: '', t: '', b: ''}; disc = {t: 'p', v: 0}; q = ''; render(); receipt(s.id)
+        }
+        const EXC = ['Rent', 'Utilities', 'Salaries', 'Supplies', 'Transport', 'Inventory Purchase', 'Repairs', 'Others'];
+        let xd = {d: '', c: 'Supplies', s: '', a: ''}, TH = {k: 'all', f: '', t: ''};
+        let xe = null;
+        function addExp() {
+            const a = +xd.a, ds = xd.s.trim(); if (!ds) return toast('Enter expense description'); if (!(a > 0)) return toast('Enter a valid amount'); const dt = xd.d || today(), amt = Math.round(a * 100) / 100;
+            if (xe) {const x = S.exp.find(y => y.id === xe); if (x) {if (dt !== day(x.t)) x.t = new Date(dt + 'T12:00:00').getTime(); x.cat = xd.c; x.desc = ds; x.amt = amt; x.edited = Date.now()} xe = null; xd = {d: '', c: xd.c, s: '', a: ''}; save(); render(); return toast('Expense updated')}
+            const t = dt === today() ? Date.now() : new Date(dt + 'T12:00:00').getTime(); S.exp.push({id: 'E' + String(S.eid++).padStart(5, '0'), t, cat: xd.c, desc: ds, amt, by: U.n}); xd = {d: '', c: xd.c, s: '', a: ''}; save(); render(); toast('Expense added')
+        }
+        function editExp(id) {const x = S.exp.find(y => y.id === id); if (!x) return; xe = id; xd = {d: day(x.t), c: x.cat, s: x.desc, a: String(x.amt)}; render(); setTimeout(() => {const f = document.getElementById('xf'); if (f) f.scrollIntoView({behavior: 'smooth', block: 'center'})}, 0)}
+        function cancelExp() {xe = null; xd = {d: '', c: xd.c, s: '', a: ''}; render()}
+        function delExp(id) {if (!confirm('Delete this expense?')) return; if (xe === id) {xe = null; xd = {d: '', c: xd.c, s: '', a: ''}} S.exp = S.exp.filter(x => x.id !== id); save(); render()}
+        const sa = () => {const v = S.co.sa; return (v == null || v === '' || isNaN(+v)) ? 3 : +v};
+        const vr = () => {const v = S.co.vat; return (v == null || v === '' || isNaN(+v)) ? 12 : +v};
+        function vatCalc(L, sub, total) {let g = 0; L.forEach(l => {if ((l.tx || 'T') === 'T') g += l.qty * l.price}); g *= sub ? total / sub : 1; return Math.round((g - g / (1 + vr() / 100)) * 100) / 100}
+        function pgStyle(p) {let t = document.getElementById('pgs'); if (!t) {t = document.createElement('style'); t.id = 'pgs'; document.head.appendChild(t)} t.textContent = '@media print{@page{size:' + (p === 'L' ? 'letter portrait' : p === '58' ? '58mm auto' : '80mm auto') + ';margin:' + (p === 'L' ? '12.7mm' : '2mm') + '}}'}
+        function fitLt() {const x = document.querySelector('.lt,.lb'); if (!x) return; x.style.zoom = 1; const h = x.scrollHeight; x.style.zoom = h > 930 ? Math.max(.4, 930 / h) : 1}
+        function cdRow(l, f, s) {const v = (s.cust || {})[f] || ''; return `<div class="cdr"><b>${l}:</b><span class="ce" contenteditable="true" data-ph="click to type" onpaste="event.preventDefault();document.execCommand('insertText',false,event.clipboardData.getData('text/plain'))" oninput="cdIn(this,'${f}','${typeof s.id === 'string' ? s.id : ''}')">${e(v)}</span></div>`}
+        function cdIn(el, f, id) {if (!el.innerText.trim()) el.innerHTML = ''; const x = S.sales.find(a => a.id === id); if (x) {x.cust = x.cust || {}; x.cust[f] = el.innerText.trim(); save()} }
+        function rcCust(s) {const u = s.cust || {}; if (!(u.n || u.a || u.c || u.t || u.b)) return ''; return `<hr><div>${u.n ? 'Customer: ' + e(u.n) + '<br>' : ''}${u.a ? 'Address: ' + e(u.a) + '<br>' : ''}${u.c ? 'Contact: ' + e(u.c) + '<br>' : ''}${u.t ? 'TIN: ' + e(u.t) + '<br>' : ''}${u.b ? 'Business Style: ' + e(u.b) : ''}</div>`}
+        function receipt(id) {
+            if (S.co.paper === 'L') return letter(id); const s = S.sales.find(x => x.id === id), c = S.co, r2 = n => Math.round(n * 100) / 100, p58 = c.paper === '58'; pgStyle(c.paper);
+            const g = {T: 0, X: 0, Z: 0}; s.lines.forEach(l => {g[l.tx || 'T'] += l.qty * l.price}); const k = s.sub ? s.total / s.sub : 1;
+            const gT = g.T * k, vs = r2(gT / (1 + vr() / 100)), vat = r2(gT - vs), vx = r2(g.X * k), vz = r2(g.Z * k), ts = r2(vs + vx + vz), ln = l => `<div class="fl"><span>${l}</span><i></i></div>`;
+            modal(`<div class="rc" style="width:${p58 ? 48 : 72}mm;font-size:${p58 ? 10 : 12}px"><div class="c">${logoImg()}<b>${e(c.name)}</b><br>${e(c.addr)}<br>${e(c.contact)}<br>VAT REG TIN: ${e(c.vtin)}<br>MIN: ${e(c.min)}<br>SN: ${e(c.sn)}${c.showTin && c.tin ? `<br>TIN/BIR Reg. No.: ${e(c.tin)}` : ''}</div><hr><div>SALES INVOICE No.: ${s.id}<br>${new Date(s.t).toLocaleString()}<br>Cashier: ${e(s.cn)}</div>${rcCust(s)}<hr><div class="hd"><span>ITEM</span><span>PRICE</span></div>${s.lines.map(l => `<div>${e(l.name)}${l.sn ? `<br><small>SN: ${e(l.sn)}</small>` : ''}</div><div class="t"><span>${l.qty} x ${m2(l.price)}</span><span>${m2(l.qty * l.price)} ${l.tx || 'T'}</span></div>`).join('')}<hr><div class="t"><b>Total Qty</b><b>${s.lines.reduce((a, l) => a + l.qty, 0)}</b></div><div class="t"><span>Subtotal</span><span>${m2(s.sub)}</span></div>${s.disc ? `<div class="t"><span>Discount (${s.dtxt})</span><span>-${m2(s.disc)}</span></div>` : ''}<hr><div class="t"><span>VATable(T)</span><span>${m2(vs)}</span></div><div class="t"><span>VAT Exempt(X)</span><span>${m2(vx)}</span></div><div class="t"><span>ZERO(Z)</span><span>${m2(vz)}</span></div><div class="t"><b>TOTAL SALES</b><b>${m2(ts)}</b></div><div class="t"><b>AMOUNT DUE</b><b>${m2(s.total)}</b></div><hr><div class="t"><span>${s.pay}${s.ref ? ' (' + e(s.ref) + ')' : ''}</span><span>${m2(s.paid)}</span></div>${s.pay === 'Cash' ? `<div class="t"><span>Change</span><span>${m2(s.change)}</span></div>` : ''}<hr>${ln('Name:')}${ln('PWD/Senior ID:')}${ln('TIN:')}${ln('Address:')}${ln('Business Style:')}${ln('Signature:')}<div class="c" style="margin-top:12px">${e(c.foot)}</div><hr><div class="c">${e(c.f2 == null ? DEF2 : c.f2).split('\n').join('<br>')}</div></div><p class="np" style="text-align:center"><button class="btn" onclick="closeM()">Close</button></p><p class="np" style="text-align:center"><button class="btn ok" onclick="window.print()">🖨️ Print receipt</button> <button class="btn" onclick="letter('${s.id}')">📄 Letter size</button></p>`)
+        }
+        function shSum(s) {const L = S.sales.filter(x => x.shift === s.id), by = {}; L.forEach(x => by[x.pay] = (by[x.pay] || 0) + x.total); const cash = by.Cash || 0; return {n: L.length, total: L.reduce((a, x) => a + x.total, 0), disc: L.reduce((a, x) => a + x.disc, 0), by, exp: s.oc + cash}}
+        function openShift() {const v = +$('#oc').value; if (isNaN(v) || v < 0) return toast('Enter opening cash'); S.shifts.push({id: S.shifts.length + 1, cashier: U.u, cn: U.n, start: Date.now(), oc: v}); snap(); save(); render()}
+        function endShift() {const s = shift(), v = +$('#cc').value; if (isNaN(v) || $('#cc').value === '') return toast('Enter counted cash'); s.end = Date.now(); s.cc = v; snap(); save(); render(); toast('Shift closed')}
+        /* inventory */
+        function saveItem() {
+            const g = i => $(i).value.trim(), n = g('#in'), p = +g('#ip'), st = +g('#is'); if (!n || isNaN(p)) return toast('Name and price required');
+            const o = {name: n, code: g('#ic') || gen(), price: p, cost: +g('#ico') || 0, stock: st || 0, cat: g('#ia'), tx: $('#itx').value, sn: $('#isn').value.trim(), img: pimg};
+            if (S.items.some(x => x.code === o.code && x.id !== edit)) return toast('Barcode already used'); (S.names = S.names || {})[o.code] = o.name; lookup.c = '';
+            if (edit) {Object.assign(S.items.find(x => x.id === edit), o)} else S.items.push({id: S.iid++, ...o}); edit = null; pimg = ''; save(); render()
+        }
+        function upImg(f) {if (!f) return; const r = new FileReader(); r.onload = () => {const im = new Image(); im.onload = () => {const k = Math.min(1, 240 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); pimg = cv.toDataURL('image/jpeg', .8); toast('Photo ready – press Save item')}; im.src = r.result}; r.readAsDataURL(f)}
+        const isel = new Set();
+        function visI() {const ql = q.toLowerCase(); return S.items.filter(i => !ql || i.name.toLowerCase().includes(ql) || i.code.includes(q))}
+        function keepY(f) {const y = window.scrollY; f(); window.scrollTo(0, y)}
+        function tglI(id) {isel.has(id) ? isel.delete(id) : isel.add(id); keepY(render)}
+        function selAllI(on) {visI().forEach(i => on ? isel.add(i.id) : isel.delete(i.id)); keepY(render)}
+        function delSel() {const ids = S.items.filter(i => isel.has(i.id)).map(i => i.id); if (!ids.length) return toast('Select items first'); if (!confirm('Delete ' + ids.length + ' selected item(s)? This cannot be undone.')) return; S.items = S.items.filter(x => !isel.has(x.id)); if (edit && ids.includes(edit)) edit = null; isel.clear(); save(); render(); toast(ids.length + ' item(s) deleted')}
+        function delItem(id) {if (!confirm('Delete this item?')) return; S.items = S.items.filter(x => x.id !== id); isel.delete(id); if (edit === id) edit = null; save(); render()}
+        let bi = null;
+        function barModal(id, live) {bi = live || S.items.find(x => x.id === id); pgStyle('L'); modal(`<div class="np"><label>Number of labels (max 24 per Letter page)</label><input id="bn" type="number" min="1" max="24" value="12" style="width:110px" oninput="barRe()"></div><div id="bl" class="lb"></div><p class="np" style="text-align:center"><button class="btn g" onclick="closeM()">Close</button> <button class="btn ok" onclick="window.print()">🖨️ Print labels (Letter)</button></p>`); barRe()}
+        function barRe() {const n = Math.min(24, Math.max(1, +$('#bn').value || 1)); $('#bl').innerHTML = Array(n).fill(`<div><b>${e(bi.name)}</b><br>${m2(bi.price)}<br><svg class="bc" data-c="${e(bi.code)}" data-h="40"></svg></div>`).join(''); bars(); fitLt()}
+        function barForm() {const c = $('#ic').value.trim(); if (!c) return toast('Generate or scan a barcode first'); barModal(0, {name: $('#in').value || 'Item', price: +$('#ip').value || 0, code: c})}
+        function genCode() {lookup.c = ''; $('#ic').value = gen(); toast('Barcode generated – press Print barcode')}
+        async function lookup() {
+            const code = $('#ic').value.trim(); if (!code || lookup.c === code) return; lookup.c = code;
+            const ex = S.items.find(x => x.code === code); if (ex && ex.id !== edit) {edit = ex.id; pimg = ex.img || ''; render(); return toast('Already in inventory: ' + ex.name)}
+            const nm = $('#in'); if (nm.value.trim()) return $('#ip').focus(); const k = S.names[code]; if (k) {nm.value = k; $('#ip').focus(); return toast('Item name filled')}
+            toast('Looking up item name…'); try {
+                const ac = new AbortController(); setTimeout(() => ac.abort(), 5000); const r = await fetch('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,brands,quantity', {signal: ac.signal}), j = await r.json(), p = j.product;
+                if (j.status === 1 && p && p.product_name) {nm.value = [p.brands && p.brands.split(',')[0], p.product_name, p.quantity].filter(Boolean).join(' '); $('#ip').focus(); return toast('Item name found')}
+            } catch (x) { }
+            toast('Name not found – type it once, it is remembered next scan'); nm.focus()
+        }
+        let port = null;
+        async function drwConnect() {try {port = await navigator.serial.requestPort(); await port.open({baudRate: 9600}); toast('Drawer/printer connected')} catch (x) {toast('Cannot connect (use Chrome/Edge with a USB/serial printer)')} }
+        async function drwOpen() {try {if (!port) return toast('Connect in Settings, or enable "open drawer" in the printer driver'); const w = port.writable.getWriter(); await w.write(new Uint8Array([27, 112, 0, 25, 250])); w.releaseLock()} catch (x) {toast('Drawer failed')} }
+        function lLogo() {const c = S.co; if (!c.llogo) return ''; const z = (c.lz || 100) / 100, x = c.lx == null ? 50 : c.lx, y = c.ly == null ? 50 : c.ly; return `<div style="width:${c.lw || 160}px;height:${c.lhh || 70}px;overflow:hidden"><img src="${c.llogo}" style="width:100%;height:100%;display:block;object-fit:${c.lf || 'contain'};object-position:${x}% ${y}%;transform:scale(${z});transform-origin:${x}% ${y}%" alt=""></div>`}
+        function upLLogo(f) {if (!f) return; const r = new FileReader(); r.onload = () => {const im = new Image(); im.onload = () => {const k = Math.min(1, 600 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); S.co.llogo = cv.toDataURL('image/png'); save(); render()}; im.src = r.result}; r.readAsDataURL(f)}
+        function lvIn() {const c = S.co, g = i => $('#' + i).value; c.lw = +g('lvw'); c.lhh = +g('lvh'); c.lf = g('lvf'); c.lz = +g('lvz'); c.lx = +g('lvx'); c.ly = +g('lvy'); c.lfoot = g('lft');[['lvw', 'Width', 'px'], ['lvh', 'Height', 'px'], ['lvz', 'Zoom', '%'], ['lvx', 'Crop left/right', '%'], ['lvy', 'Crop up/down', '%']].forEach(a => $('#l_' + a[0]).textContent = a[1] + ': ' + g(a[0]) + a[2]); $('#lp3').innerHTML = lLogo() || '<small>No letter logo yet</small>'}
+        function letterTest() {letter({id: 'S000000', t: Date.now(), cn: 'Sample', lines: [{name: 'Sample item', qty: 2, price: 150, tx: 'T'}, {name: 'Another item', qty: 1, price: 99.5, tx: 'T'}], sub: 399.5, disc: 0, total: 399.5, pay: 'Cash', paid: 400, change: .5})}
+        function letter(id) {
+            const s = typeof id === 'object' ? id : S.sales.find(x => x.id === id), c = S.co; pgStyle('L');
+            const rows = s.lines.map((l, n) => `<tr><td>${n + 1}</td><td>${e(l.name)}${l.sn ? ' <small>SN: ' + e(l.sn) + '</small>' : ''}</td><td class="r">${l.qty}</td><td class="r">${m2(l.price)}</td><td class="r">${m2(l.qty * l.price)}</td></tr>`).join('');
+            modal(`<div class="lt"><div class="hd2"><div>${lLogo()}</div><div style="text-align:right"><b style="font-size:16px">${e(c.name)}</b><br>${e(c.addr)}<br>${e(c.contact)}<br>VAT REG TIN: ${e(c.vtin)} · MIN: ${e(c.min)} · SN: ${e(c.sn)}${c.showTin && c.tin ? '<br>TIN/BIR Reg. No.: ' + e(c.tin) : ''}</div></div><hr><div class="hd2"><b>SALES INVOICE No.: ${s.id}</b><span>${new Date(s.t).toLocaleString()}</span><span>Cashier: ${e(s.cn)}</span></div><div class="cdb"><b>CUSTOMER DETAILS</b>${cdRow('Name / Company', 'n', s)}${cdRow('Address', 'a', s)}${cdRow('Contact No.', 'c', s)}${cdRow('TIN', 't', s)}${cdRow('Business Style', 'b', s)}</div><p class="np" style="margin:2px 0;font-size:11px;color:#555">Tip: click a yellow field to type or edit the customer details before printing (blank fields are not printed).</p><table style="margin-top:6px"><tr><th>#</th><th>Item</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Amount</th></tr>${rows}</table><div style="margin:6px 0 0 auto;width:55%"><div class="tr"><span>Subtotal</span><span>${m2(s.sub)}</span></div>${s.disc ? `<div class="tr"><span>Discount</span><span>-${m2(s.disc)}</span></div>` : ''}<div class="tr"><span>Less: Withholding Tax</span><span>${m2(vatCalc(s.lines, s.sub, s.total))}</span></div><div class="tr" style="font-size:15px"><b>AMOUNT DUE</b><b>${m2(s.total)}</b></div><div class="tr"><span>${s.pay}${s.ref ? ' (' + e(s.ref) + ')' : ''}</span><span>${m2(s.paid)}</span></div>${s.pay === 'Cash' ? `<div class="tr"><span>Change</span><span>${m2(s.change)}</span></div>` : ''}</div><div style="width:40%;margin-top:46px;border-top:1px solid #000;padding-top:2px;text-align:center;font-size:11px">Customer Signature</div><div style="text-align:center;margin-top:12px;white-space:pre-line">${e(c.lfoot == null ? LF : c.lfoot)}</div></div><p class="np" style="text-align:center"><button class="btn g" onclick="closeM()">Close</button> <button class="btn ok" onclick="window.print()">🖨️ Print Letter (1 page)</button></p>`); fitLt()
+        }
+        /* users / settings / backup */
+        function addUser() {const u = $('#uu').value.trim(), p = $('#up').value, n = $('#un').value.trim(); if (!u || !p || !n) return toast('Fill all fields'); if (S.users.some(x => x.u === u)) return toast('Username exists'); S.users.push({u, p, n, r: $('#ur').value}); save(); render()}
+        function saveUser(i) {
+            const u = S.users[i], n = $('#en_' + i).value.trim(), nu = $('#eu_' + i).value.trim(), r = $('#er_' + i).value, p = $('#ep_' + i).value;
+            if (!n || !nu) return toast('Name and username are required');
+            if (nu !== u.u && S.users.some(x => x.u === nu)) return toast('Username already exists');
+            if (u.r === 'admin' && r !== 'admin' && !S.users.some((x, j) => j !== i && x.r === 'admin')) return toast('Keep at least one admin');
+            if (nu !== u.u) {S.sales.forEach(x => {if (x.cashier === u.u) x.cashier = nu}); S.shifts.forEach(x => {if (x.cashier === u.u) x.cashier = nu})}
+            const self = u === U; u.n = n; u.u = nu; u.r = r; if (p) u.p = p; if (self && U.r !== 'admin') V = 'pos';
+            save(); render(); toast('User saved')
+        }
+        function delUser(u) {if (u === U.u) return toast('Cannot delete yourself'); S.users = S.users.filter(x => x.u !== u); save(); render()}
+        function setPw(u) {const p = $('#pw_' + u).value; if (!p) return; S.users.find(x => x.u === u).p = p; save(); toast('Password updated')}
+        function saveCo() {const c = S.co; c.name = $('#cn').value; c.addr = $('#ca').value; c.contact = $('#cc2').value; c.tin = $('#ct').value; c.vtin = $('#cv').value; c.min = $('#cm').value; c.sn = $('#cz').value; c.showTin = $('#cs').checked; c.foot = $('#cf').value; c.f2 = $('#cf2').value; c.vat = $('#cvr').value === '' ? 12 : Math.max(0, +$('#cvr').value); c.sa = $('#csa').value === '' ? 3 : Math.max(0, Math.floor(+$('#csa').value)); c.paper = $('#cpp').value; c.fit = $('#fit').value; c.lh = +$('#lh').value; cvIn(); lvIn(); c.drw = $('#cdr').checked; save(); render(); toast('Saved')}
+        function upLogo(f) {if (!f) return; const r = new FileReader(); r.onload = () => {const im = new Image(); im.onload = () => {const k = Math.min(1, 400 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); S.co.logo = cv.toDataURL('image/png'); save(); render()}; im.src = r.result}; r.readAsDataURL(f)}
+        function upCover(f) {if (!f) return; const r = new FileReader(); r.onload = () => {const im = new Image(); im.onload = () => {const k = Math.min(1, 1920 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); let d = cv.toDataURL('image/png'); if (d.length > 1500000) d = cv.toDataURL('image/jpeg', .85); S.co.cover = d; save(); render()}; im.src = r.result}; r.readAsDataURL(f)}
+        function coverImg() {const c = S.co; if (!c.cover) return ''; const z = (c.cz || 100) / 100, x = c.cx == null ? 50 : c.cx, y = c.cy == null ? 50 : c.cy; return `<div style="width:${c.cw || 260}px;height:${c.ch || 260}px;max-width:100%;max-height:100vh;overflow:hidden;margin:0 auto"><img src="${c.cover}" style="width:100%;height:100%;display:block;object-fit:${c.cf || 'contain'};object-position:${x}% ${y}%;transform:scale(${z});transform-origin:${x}% ${y}%" alt="cover logo"></div>`}
+        function cvIn() {const c = S.co, g = i => $('#' + i).value; c.cw = +g('cvw'); c.ch = +g('cvh'); c.cf = g('cvf'); c.cz = +g('cvz'); c.cx = +g('cvx'); c.cy = +g('cvy'); c.ct = $('#cvt').checked;[['cvw', 'Width', 'px'], ['cvh', 'Height', 'px'], ['cvz', 'Zoom', '%'], ['cvx', 'Crop left/right', '%'], ['cvy', 'Crop up/down', '%']].forEach(a => {$('#l_' + a[0]).textContent = a[1] + ': ' + g(a[0]) + a[2]}); $('#cp2').innerHTML = coverImg() || '<small>No cover logo yet</small>'}
+        function cvFull() {Object.assign(S.co, {cw: 1920, ch: 1080}); save(); render()}
+        function cvReset() {Object.assign(S.co, {cz: 100, cx: 50, cy: 50}); save(); render()}
+        function prevLogo() {S.co.fit = $('#fit').value; S.co.lh = +$('#lh').value; $('#lp2').innerHTML = logoImg()}
+        function bkNow() {snap(); save(); render(); toast('Backup saved')}
+        function restore(d) {try {const o = JSON.parse(d); if (!o.co || !o.items) throw 0; o.bk = S.bk; o.seedTs = S.seedTs; o.exp = o.exp || []; o.eid = o.eid || 1; S = o; save(); U = S.users.find(x => x.u === U.u) || null; render(); toast('Restored')} catch (x) {toast('Invalid backup data')} }
+        function restoreSnap(i) {restore(S.bk[i].d)}
+        const EM = [[/mouse/i, '🖱️'], [/keyboard/i, '⌨️'], [/flash|drive|ssd|hdd|disk|memory card/i, '💾'], [/cable|hdmi|adapter|wire/i, '🔌'], [/laptop|notebook/i, '💻'], [/monitor|screen|display|tv/i, '🖥️'], [/printer|ink|toner/i, '🖨️'], [/head|ear|speaker/i, '🎧'], [/router|wifi|lan/i, '📶'], [/cam/i, '📷'], [/ram|cpu|processor|motherboard/i, '🧠'], [/charger|battery|ups|power/i, '🔋']];
+        const th = i => {let h = 0; for (const c of i.name) h = (h * 31 + c.charCodeAt(0)) % 360; const m = EM.find(x => x[0].test(i.name + ' ' + i.cat)); return `<div class="th" style="background:${i.img ? '#fff' : `linear-gradient(135deg,hsl(${h} 70% 92%),hsl(${h} 60% 78%))`};font-size:38px">${i.img ? `<img src="${i.img}" alt="">` : m ? m[1] : '📦'}</div>`};
+        let pimg = '', cf = ''; const sel = (a, v) => a.map(x => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('');
+        /* CLIENT INFORMATION (auto record from every sale) */
+        let CI = {p: 'a', a: today(), q: '', o: false};
+        function cliRange() {const [y, m, d] = CI.a.split('-').map(Number), D = new Date(y, m - 1, d); if (CI.p === 'w') {const w = (D.getDay() + 6) % 7; return [day(new Date(y, m - 1, d - w)), day(new Date(y, m - 1, d - w + 6))]} if (CI.p === 'm') return [day(new Date(y, m - 1, 1)), day(new Date(y, m, 0))]; if (CI.p === 'y') return [day(new Date(y, 0, 1)), day(new Date(y, 11, 31))]; return ['0000-00-00', '9999-99-99']}
+        function cliLabel() {const r = cliRange(), [y, m] = CI.a.split('-').map(Number); return CI.p === 'w' ? r[0] + ' to ' + r[1] : CI.p === 'm' ? new Date(y, m - 1, 1).toLocaleString('en-US', {month: 'long', year: 'numeric'}) : CI.p === 'y' ? String(y) : 'All dates'}
+        function cliSetP(p) {CI.p = p; CI.a = today(); render()}
+        function cliShift(n) {const [y, m, d] = CI.a.split('-').map(Number); CI.a = day(CI.p === 'y' ? new Date(y + n, m - 1, 1) : CI.p === 'm' ? new Date(y, m - 1 + n, 1) : new Date(y, m - 1, d + n * 7)); render()}
+        function cliList() {const r = cliRange(), ql = CI.q.trim().toLowerCase(); return S.sales.filter(x => (admin() || x.cashier === U.u) && day(x.t) >= r[0] && day(x.t) <= r[1]).map(x => {const u = x.cust || {}; return {id: x.id, d: day(x.t), tm: new Date(x.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}), n: u.n || '', a: u.a || '', c: u.c || '', it: x.lines.map(l => l.name + ' ×' + l.qty).join('; '), pay: x.pay, ref: x.ref && x.pay !== 'Cash' && x.pay !== 'Credit' ? x.ref : '', tot: x.total}}).filter(x => (!CI.o || x.n) && (!ql || [x.d, x.id, x.n, x.a, x.c, x.it, x.pay, x.ref].join(' ').toLowerCase().includes(ql))).sort((a, b) => b.id.localeCompare(a.id))}
+        function cliBody(L) {return L.map(x => `<tr><td>${x.d}<br><small>${x.tm}</small></td><td>${x.id}</td><td>${x.n ? '<b>' + e(x.n) + '</b>' : '<small>—</small>'}</td><td>${e(x.a) || '<small>—</small>'}</td><td>${e(x.c) || '<small>—</small>'}</td><td>${e(x.it).replace(/; /g, '<br>')}</td><td>${e(x.pay)}${x.ref ? '<br><small>Ref: ' + e(x.ref) + '</small>' : ''}</td><td class="r">${m2(x.tot)}</td><td class="np"><button class="btn g sm" onclick="receipt('${x.id}')">Receipt</button> <button class="btn g sm" onclick="letter('${x.id}')">Letter</button></td></tr>`).join('') || '<tr><td colspan="9">No records found</td></tr>'}
+        function cliUpd() {const L = cliList(); $('#cl_body').innerHTML = cliBody(L); $('#cl_cnt').textContent = L.length + ' record(s) · ' + m2(L.reduce((a, x) => a + x.tot, 0))}
+        function cliCsv() {const L = cliList(), q = v => '"' + String(v).replace(/"/g, '""') + '"', rows = [['Date Purchased', 'Invoice No.', 'Client Name', 'Address', 'Contact No.', 'Item Purchased', 'Mode of Payment', 'Total']].concat(L.map(x => [x.d, x.id, x.n, x.a, x.c, x.it, x.pay, x.tot])); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], {type: 'text/csv'})); a.download = 'client-information-' + today() + '.csv'; a.click(); toast('CSV exported')}
+        /* USER BADGE BARCODE LOGIN + SHOW PASSWORD */
+        function genUC() {let c; do {c = 'PCU' + String(Math.floor(Math.random() * 9e7 + 1e7))} while (S.users.some(u => u.bc === c)); return c}
+        function ensBc() {let c = 0; S.users.forEach(u => {if (!u.bc) {u.bc = genUC(); c = 1} }); if (c) save()}
+        function loginBc() {const i = $('#lb'), v = i.value.trim(); i.value = ''; if (!v) return; const u = S.users.find(x => x.bc === v); if (!u) {toast('Barcode not recognized'); i.focus(); return } U = u; V = u.r === 'admin' ? 'dash' : 'pos'; render()}
+        function tglPw(i) {const el = $('#pv_' + i), b = $('#pb_' + i), sh = el.dataset.s === '1'; el.dataset.s = sh ? '0' : '1'; el.textContent = sh ? '••••••' : S.users[i].p; b.textContent = sh ? '👁 Show' : '🙈 Hide'}
+        function tglNew(i) {const x = $('#ep_' + i); x.type = x.type === 'password' ? 'text' : 'password'}
+        function badgeModal(i) {const L = i < 0 ? S.users : [S.users[i]]; pgStyle('L'); modal(`<div class="np" style="text-align:center"><b>Login badge${i < 0 ? 's' : ''}</b><br><small>Scan this barcode on the login screen to sign in.</small></div><div id="bl" class="lb">${L.map(u => `<div><b>${e(S.co.name)}</b><br>${e(u.n)} (${u.r})<br><svg class="bc" data-c="${e(u.bc)}" data-h="50"></svg></div>`).join('')}</div><p class="np" style="text-align:center"><button class="btn g" onclick="closeM()">Close</button> <button class="btn ok" onclick="window.print()">🖨️ Print (Letter)</button></p>`)}
+        function regenBc(i) {if (!confirm('Make a new barcode for ' + S.users[i].n + '? The old badge will stop working.')) return; S.users[i].bc = genUC(); save(); render(); toast('New barcode created')}
+        const CATS = ['PROCESSORS', 'MOTHERBOARDS', 'GPU', 'RAM/MEMORY', 'STORAGE', 'PERIPHERALS', 'MONITOR', 'ACCESSORIES', 'LAPTOP', 'PRINTER', 'CCTV CAMERA', 'LAPTOP PARTS', 'CABLES', 'NETWORKING', 'SOFTWARE', 'SERVICES', 'OTHERS'];
+        /* PASSWORD VISIBILITY + ADMIN RECOVERY */
+        const RK = 'W46V-C3JU-W4ZY';
+        function eye(id) {const x = $('#' + id); x.type = x.type === 'password' ? 'text' : 'password'}
+        function forgot() {modal(`<div class="np" style="min-width:min(360px,86vw)"><h2>Reset admin password</h2><label>Recovery key</label><div style="display:flex;gap:6px"><input id="rk" type="password" style="flex:1" autocomplete="off"><button class="btn g sm" type="button" onclick="eye('rk')">👁</button></div><label>New admin password</label><div style="display:flex;gap:6px"><input id="rp" type="password" style="flex:1" autocomplete="off"><button class="btn g sm" type="button" onclick="eye('rp')">👁</button></div><p><button class="btn g" onclick="closeM()">Cancel</button> <button class="btn ok" onclick="doReset()">Reset password</button></p></div>`)}
+        function doReset() {const k = $('#rk').value.trim().toUpperCase(), p = $('#rp').value; if (k !== RK) return toast('Wrong recovery key'); if (!p || p.length < 4) return toast('Enter a new password (at least 4 characters)'); let a = S.users.find(x => x.u === 'admin') || S.users.find(x => x.r === 'admin'); if (!a) {a = {u: 'admin', p: '', n: 'Administrator', r: 'admin'}; S.users.push(a)} a.p = p; a.r = 'admin'; save(); closeM(); toast('Password reset. Log in as "' + a.u + '"')}
+        /* PORTABLE COPY: same usernames/passwords on another computer or device */
+        function portable(full) {
+            const o = {...S, bk: [], ts: Date.now()}; if (!full) {o.sales = []; o.shifts = []; o.exp = []}
+            const d = document.documentElement.cloneNode(true);
+            d.querySelector('#app').innerHTML = ''; d.querySelector('#mb').innerHTML = '';
+            const t = d.querySelector('#toast'); t.textContent = ''; t.removeAttribute('style'); d.querySelector('#modal').removeAttribute('style');
+            const pg = d.querySelector('#pgs'); if (pg) pg.remove(); d.querySelector('body').removeAttribute('class');
+            d.querySelector('#seed').textContent = JSON.stringify(o).replace(/</g, '\\u003c');
+            const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['<!DOCTYPE html>\n' + d.outerHTML], {type: 'text/html'})); a.download = 'PROTECHPC-POS-portable.html'; document.body.appendChild(a); a.click(); a.remove();
+            toast('Portable copy downloaded')
+        }
+        const views = {
+            dash() {
+                const t = today(), L = S.sales.filter(x => day(x.t) === t), sum = a => a.reduce((s, x) => s + x.total, 0), D = [...Array(7)].map((_, i) => {const d = day(Date.now() - (6 - i) * 864e5); return [d.slice(5), sum(S.sales.filter(x => day(x.t) === d))]}), mx = Math.max(1, ...D.map(x => x[1]));
+                const E = S.exp, es = a => a.reduce((n, x) => n + x.amt, 0), te = es(E.filter(x => day(x.t) === t)), mo = E.filter(x => day(x.t).slice(0, 7) === t.slice(0, 7)), bycat = EXC.map(c => [c, es(mo.filter(x => x.cat === c))]).filter(x => x[1] > 0),
+                    TX = [...S.sales.map(x => ({t: x.t, k: 'Sale', id: x.id, d: x.pay + ' · ' + x.lines.reduce((n, l) => n + l.qty, 0) + ' item(s)' + (x.cust && x.cust.n ? ' · ' + x.cust.n : ''), w: x.cn, a: x.total})), ...E.map(x => ({t: x.t, k: 'Expense', id: x.id, d: x.cat + ': ' + x.desc + (x.edited ? ' (edited)' : ''), w: x.by, a: -x.amt}))].filter(x => (TH.k === 'all' || x.k === TH.k) && (!TH.f || day(x.t) >= TH.f) && (!TH.t || day(x.t) <= TH.t)).sort((a, b) => b.t - a.t),
+                    inc = TX.filter(x => x.a > 0).reduce((n, x) => n + x.a, 0), exo = -TX.filter(x => x.a < 0).reduce((n, x) => n + x.a, 0);
+                return `<div class="k"><div>Today’s sales<b>${m2(sum(L))}</b></div><div>Today’s expenses<b>${m2(te)}</b></div><div>Today’s net<b>${m2(sum(L) - te)}</b></div><div>Transactions<b>${L.length}</b></div><div>Items in stock<b>${S.items.reduce((a, i) => a + i.stock, 0)}</b></div><div>Low stock<b>${S.items.filter(i => i.stock <= 3).length}</b></div></div><div class="card" style="margin-top:12px"><h2>Last 7 days</h2><div class="bars" style="margin-bottom:22px">${D.map(x => `<div style="height:${x[1] / mx * 100}%" title="${m2(x[1])}"><small>${x[0]}</small></div>`).join('')}</div></div>
+ <div class="card" id="xf"${xe ? ' style="outline:2px solid var(--ac)"' : ''}><h2>💸 Expenses${xe ? ' – editing ' + xe : ''}</h2><div class="row"><div><label>Date</label><input type="date" value="${xd.d || t}" onchange="xd.d=this.value"></div><div><label>Category</label><select onchange="xd.c=this.value" style="width:100%">${sel(EXC, xd.c)}</select></div><div style="flex:2"><label>Description</label><input style="width:100%" placeholder="e.g. Electric bill" value="${e(xd.s)}" oninput="xd.s=this.value"></div><div><label>Amount ₱</label><input type="number" min="0" step="0.01" style="width:100%" value="${e(xd.a)}" oninput="xd.a=this.value" onkeydown="if(event.key==='Enter')addExp()"></div><div style="flex:0 0 auto"><button class="btn" onclick="addExp()">${xe ? 'Save changes' : 'Add expense'}</button>${xe ? ' <button class="btn g" onclick="cancelExp()">Cancel</button>' : ''}</div></div>
+ <p style="margin:10px 0 0">Today: <b>${m2(te)}</b> · This month: <b>${m2(es(mo))}</b>${bycat.length ? '<br><small>' + bycat.map(x => e(x[0]) + ' ' + m2(x[1])).join(' · ') + '</small>' : ''}</p></div>
+ <div class="card"><h2>🧾 Transaction History</h2><div class="row"><div><label>Type</label><select style="width:100%" onchange="TH.k=this.value;render()">${[['all', 'All'], ['Sale', 'Sales'], ['Expense', 'Expenses']].map(x => `<option value="${x[0]}" ${TH.k === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></div><div><label>From</label><input type="date" value="${TH.f}" onchange="TH.f=this.value;render()"></div><div><label>To</label><input type="date" value="${TH.t}" onchange="TH.t=this.value;render()"></div><div style="flex:0 0 auto"><button class="btn g" onclick="TH={k:'all',f:'',t:''};render()">Reset</button></div></div>
+ <div class="k" style="margin:10px 0"><div>Money in (sales)<b style="color:var(--ok)">${m2(inc)}</b></div><div>Money out (expenses)<b style="color:var(--er)">${m2(exo)}</b></div><div>Net<b>${m2(inc - exo)}</b></div><div>Records<b>${TX.length}</b></div></div>
+ <div class="wrap"><table><tr><th>Date &amp; time</th><th>Type</th><th>Ref. No.</th><th>Details</th><th>By</th><th class="r">Amount</th><th></th></tr>${TX.slice(0, 100).map(x => `<tr><td>${new Date(x.t).toLocaleString()}</td><td>${x.k === 'Sale' ? '🟢 Sale' : '🔴 Expense'}</td><td>${x.id}</td><td>${e(x.d)}</td><td>${e(x.w)}</td><td class="r" style="color:var(--${x.a < 0 ? 'er' : 'ok'})">${x.a < 0 ? '-' : ''}${m2(Math.abs(x.a))}</td><td>${x.k === 'Sale' ? `<button class="btn g sm" onclick="receipt('${x.id}')">Receipt</button>` : `<button class="btn g sm" onclick="editExp('${x.id}')">Edit</button> <button class="btn r sm" onclick="delExp('${x.id}')">Delete</button>`}</td></tr>`).join('') || '<tr><td colspan="7">No transactions found</td></tr>'}</table>${TX.length > 100 ? '<small>Showing latest 100 of ' + TX.length + ' – narrow the dates to see others.</small>' : ''}</div></div>
+ <div class="card wrap"><h2>Recent sales</h2><table>${S.sales.slice(-6).reverse().map(x => `<tr><td>${x.id}</td><td>${new Date(x.t).toLocaleTimeString()}</td><td>${e(x.cn)}</td><td>${x.pay}</td><td class="r">${m2(x.total)}</td></tr>`).join('') || '<tr><td>No sales yet</td></tr>'}</table></div>`
+            },
+            pos() {
+                const T = tot(), ql = q.toLowerCase(), L = S.items.filter(i => (!cf || i.cat === cf) && (!ql || i.name.toLowerCase().includes(ql) || i.code.includes(q)));
+                return `<div class="pos"><div><input id="sc" class="sc" placeholder="Scan barcode or search item…" onkeyup="scan(event)" autocomplete="off"><div class="chips">${['', ...new Set(S.items.map(i => i.cat).filter(Boolean))].map(c => `<button class="${cf === c ? 'on' : ''}" onclick="cf=${JSON.stringify(c).replace(/"/g, '&quot;')};render()">${e(c) || 'All'}</button>`).join('')}</div><div class="grid">${L.map(i => `<button class="it" onclick="add(${i.id})">${th(i)}<b>${e(i.name)}</b><span class="p">${m2(i.price)}</span><br><small>Stock: ${i.stock}</small></button>`).join('') || '<p>No items. Add in Inventory.</p>'}</div></div>
+ <div class="card"><h2>Current sale</h2>${shift() ? '' : '<p style="color:var(--er)">Open your shift in the Shift tab first.</p>'}${cart.map(l => `<div class="ln"><span>${e(l.name)}<br><small>${m2(l.price)}${l.op != null && l.op !== l.price ? ' (list ' + m2(l.op) + ')' : ''}</small></span>${isSvc(l) ? `<button class="btn g sm" onclick="editLine(${l.id})" title="Edit price / description (Services)">✎</button>` : ''}<button class="btn g sm" onclick="qty(${l.id},-1)">−</button><b>${l.qty}</b><button class="btn g sm" onclick="qty(${l.id},1)">+</button><b style="width:80px;text-align:right">${m2(l.price * l.qty)}</b></div>`).join('') || '<p style="color:var(--mu)">Cart is empty</p>'}
+ <details class="cdn" ${cust.open || cust.n || cust.a || cust.c || cust.t || cust.b ? 'open' : ''} ontoggle="cust.open=this.open"><summary>👤 Customer details (optional)</summary><input placeholder="Name / Company" value="${e(cust.n)}" oninput="cust.n=this.value"><input placeholder="Address" value="${e(cust.a)}" oninput="cust.a=this.value"><input placeholder="Contact No." value="${e(cust.c)}" oninput="cust.c=this.value"><input placeholder="TIN" value="${e(cust.t)}" oninput="cust.t=this.value"><input placeholder="Business Style" value="${e(cust.b)}" oninput="cust.b=this.value"></details>
+ <label>Discount</label><div class="row"><select onchange="disc.t=this.value;render()"><option value="p" ${disc.t === 'p' ? 'selected' : ''}>Percent %</option><option value="m" ${disc.t === 'm' ? 'selected' : ''}>Manual ₱</option></select><input type="number" min="0" value="${disc.v}" onchange="disc.v=+this.value;render()"></div>
+ <p>Subtotal <b style="float:right">${m2(T.sub)}</b><br>Discount <b style="float:right">-${m2(T.d)}</b><br>VAT (${vr()}%) <b style="float:right">${m2(vatCalc(cart, T.sub, T.total))}</b></p><div class="tot">${m2(T.total)}</div>
+ <label>Payment method</label><div class="pm">${['Cash', 'GCash', 'Bank Transfer', 'Credit'].map(p => `<button class="btn g ${pay === p ? 'on' : ''}" onclick="setPay('${p}')">${p}</button>`).join('')}</div>
+ ${pay === 'Cash' ? `<label>Cash received</label><input id="tn" type="number" style="width:100%" oninput="calc()"><div class="kp">${[0, 100, 200, 500, 1000].map(n => `<button class="btn g sm" onclick="qc(${n})">${n ? '+' + n : 'Exact'}</button>`).join('')}</div><p>Change: <b id="chg">${m2(0)}</b></p>` : `<label>${pay === 'Credit' ? 'Customer name' : 'Reference no.'}</label><input id="rf" style="width:100%">`}
+ <div class="row" style="margin-top:8px"><button class="btn g" onclick="cart=[];cust={n:'',a:'',c:'',t:'',b:''};render()">Clear</button><button class="btn g" onclick="drwOpen()">💵 Drawer</button><button class="btn ok" style="flex:2;font-size:16px" onclick="charge()">CHARGE</button></div></div></div>`},
+            shift() {
+                const s = shift(), mine = S.shifts.filter(x => admin() || x.cashier === U.u).slice(-8).reverse();
+                return `<div class="card"><h2>Shift</h2>${s ? (() => {const m = shSum(s); return `<p>Opened ${new Date(s.start).toLocaleString()} · Opening cash ${m2(s.oc)}</p><div class="k"><div>Sales<b>${m.n}</b></div><div>Total<b>${m2(m.total)}</b></div><div>Discounts<b>${m2(m.disc)}</b></div><div>Expected cash<b>${m2(m.exp)}</b></div></div><p>${Object.entries(m.by).map(([k, v]) => k + ': ' + m2(v)).join(' · ')}</p><label>End of sales – counted cash in drawer</label><div class="row"><input id="cc" type="number"><button class="btn r" onclick="endShift()">End shift</button></div>`})() : `<label>Before sales – opening cash (cash fund)</label><div class="row"><input id="oc" type="number" value="0"><button class="btn ok" onclick="openShift()">Start shift</button></div>`}</div>
+ <div class="card wrap"><h3>Recent shifts</h3><table><tr><th>#</th><th>Cashier</th><th>Start</th><th>End</th><th class="r">Sales</th><th class="r">Expected</th><th class="r">Counted</th><th class="r">Variance</th></tr>${mine.map(x => {const m = shSum(x); return `<tr><td>${x.id}</td><td>${e(x.cn)}</td><td>${new Date(x.start).toLocaleString()}</td><td>${x.end ? new Date(x.end).toLocaleString() : 'open'}</td><td class="r">${m2(m.total)}</td><td class="r">${m2(m.exp)}</td><td class="r">${x.end ? m2(x.cc) : '-'}</td><td class="r">${x.end ? m2(x.cc - m.exp) : '-'}</td></tr>`}).join('')}</table></div>`
+            },
+            sales() {
+                const L = S.sales.filter(x => admin() || x.cashier === U.u).slice(-100).reverse();
+                return `<div class="card wrap"><h2>Sales history (latest 100)</h2><table><tr><th>No.</th><th>Date</th><th>Cashier</th><th>Method</th><th class="r">Total</th><th></th></tr>${L.map(x => `<tr><td>${x.id}</td><td>${new Date(x.t).toLocaleString()}</td><td>${e(x.cn)}</td><td>${x.pay}</td><td class="r">${m2(x.total)}</td><td><button class="btn g sm" onclick="receipt('${x.id}')">Receipt</button> <button class="btn g sm" onclick="letter('${x.id}')">Letter</button></td></tr>`).join('') || '<tr><td colspan="6">No sales yet</td></tr>'}</table></div>`
+            },
+            cli() {
+                const L = cliList();
+                return `<div class="card"><h2>👤 Client Information</h2><p class="np" style="margin:0 0 8px"><small>Recorded automatically from every sale. Client details come from the customer fields in POS or typed on the receipt.</small></p>
+ <div class="np row"><div style="flex:3"><label>Search (name, invoice, address, contact, item, payment, date)</label><input id="cl_q" style="width:100%" placeholder="Search…" value="${e(CI.q)}" oninput="CI.q=this.value;cliUpd()"></div></div>
+ <p class="np">${[['a', 'All'], ['w', 'Weekly'], ['m', 'Monthly'], ['y', 'Yearly']].map(x => `<button class="btn ${CI.p === x[0] ? '' : 'g'}" onclick="cliSetP('${x[0]}')">${x[1]}</button>`).join(' ')} ${CI.p !== 'a' ? `<button class="btn g" onclick="cliShift(-1)">◀ Previous</button> <button class="btn g" onclick="cliShift(1)">Next ▶</button>` : ''} <label style="display:inline;color:var(--tx);margin-left:6px"><input type="checkbox" ${CI.o ? 'checked' : ''} onchange="CI.o=this.checked;cliUpd()"> Named clients only</label> <button class="btn g" onclick="cliCsv()">⬇ Export CSV</button> <button class="btn ok" onclick="pgStyle('L');window.print()">🖨️ Print</button></p>
+ <div style="text-align:center">${logoImg(50)}<h3 style="margin:4px 0">${e(S.co.name)} – Client Information${CI.p === 'w' ? ' (Weekly)' : CI.p === 'm' ? ' (Monthly)' : CI.p === 'y' ? ' (Yearly)' : ''}</h3><b>${cliLabel()}</b> · <span id="cl_cnt">${L.length} record(s) · ${m2(L.reduce((a, x) => a + x.tot, 0))}</span></div>
+ <div class="wrap" style="margin-top:8px"><table><tr><th>Date Purchased</th><th>Invoice No.</th><th>Client Name</th><th>Address</th><th>Contact No.</th><th>Item Purchased</th><th>Mode of Payment</th><th class="r">Total</th><th class="np"></th></tr><tbody id="cl_body">${cliBody(L)}</tbody></table></div></div>`
+            },
+            inv() {
+                const it = edit ? S.items.find(x => x.id === edit) : {}, ql = q.toLowerCase(), VI = visI(), nsel = S.items.filter(i => isel.has(i.id)).length, allv = VI.length > 0 && VI.every(i => isel.has(i.id));
+                return `<div class="card"><h2>${edit ? 'Edit item' : 'Add item'}</h2><div class="row"><div><label>Name</label><input id="in" style="width:100%" value="${e(it.name)}"></div><div><label>Price ₱</label><input id="ip" type="number" style="width:100%" value="${it.price ?? ''}"></div><div><label>Cost ₱</label><input id="ico" type="number" style="width:100%" value="${it.cost ?? ''}"></div><div><label>Stock</label><input id="is" type="number" style="width:100%" value="${it.stock ?? ''}"></div><div><label>Category</label><select id="ia" style="width:100%">${(() => {const c = (it.cat || "").trim(), L = CATS.includes(c) || !c ? CATS : [c].concat(CATS); return '<option value="">— Select category —</option>' + L.map(x => `<option ${x === c ? "selected" : ""}>${e(x)}</option>`).join("")})()}</select></div><div><label>Serial No. (optional)</label><input id="isn" style="width:100%" value="${e(it.sn)}"></div><div><label>Tax type</label><select id="itx" style="width:100%">${[['T', 'VATable (T)'], ['X', 'VAT Exempt (X)'], ['Z', 'Zero-rated (Z)']].map(x => `<option value="${x[0]}" ${(it.tx || 'T') === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></div><div><label>Barcode (scan, type, or generate)</label><input id="ic" style="width:100%" placeholder="Scan here – name fills automatically" value="${e(it.code)}" onkeydown="if(event.key==='Enter'){event.preventDefault();lookup()}" onchange="lookup()"></div><div><label>Photo (optional)</label><input type="file" accept="image/*" onchange="upImg(this.files[0])"></div></div><p><button class="btn g" onclick="genCode()">Generate barcode</button> <button class="btn g" onclick="barForm()">🖨️ Print barcode</button> <button class="btn" onclick="saveItem()">Save item</button> ${edit ? '<button class="btn g" onclick="edit=null;render()">Cancel</button>' : ''}</p></div>
+ <div class="card wrap"><h2>Inventory (${S.items.length})</h2>${(() => {const L = S.items.filter(i => i.stock <= sa()); return L.length ? `<p style="color:var(--er);font-weight:700">⚠️ Stock alert (${sa()} or below): ${L.map(i => e(i.name) + ' (' + i.stock + ')').join(', ')}</p>` : ''})()}<input placeholder="Search…" value="${e(q)}" onchange="q=this.value;render()" style="margin-bottom:8px">
+ <div class="np" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><span><b>${nsel}</b> selected</span><button class="btn g sm" onclick="selAllI(true)">Select all${ql ? ' (shown)' : ''}</button><button class="btn g sm" onclick="selAllI(false)">Clear selection</button><button class="btn r sm" ${nsel ? '' : 'disabled style="opacity:.45;cursor:not-allowed"'} onclick="delSel()">🗑 Delete selected (${nsel})</button><small style="color:var(--mu)">Tip: click a row to select it.</small></div>
+ <table class="invt"><tr><th style="width:34px"><input type="checkbox" class="ickb" ${allv ? 'checked' : ''} onchange="selAllI(this.checked)" title="Select all shown"></th><th>Item</th><th>Barcode</th><th class="r">Cost</th><th class="r">Price</th><th class="r">Stock</th><th></th></tr>${VI.map(i => `<tr class="${isel.has(i.id) ? 'sl' : ''}" onclick="tglI(${i.id})"><td><input type="checkbox" class="ickb" ${isel.has(i.id) ? 'checked' : ''} onclick="event.stopPropagation()" onchange="tglI(${i.id})"></td><td style="display:flex;gap:8px;align-items:center"><span class="mini" style="width:44px">${th(i)}</span><span>${e(i.name)}<br><small>${e(i.cat)} · ${i.tx || 'T'}${i.sn ? ' · SN ' + e(i.sn) : ''}</small></span></td><td>${e(i.code)}</td><td class="r">${m2(i.cost || 0)}</td><td class="r">${m2(i.price)}</td><td class="r" style="${i.stock <= sa() ? 'color:var(--er);font-weight:700' : ''}">${i.stock}</td><td onclick="event.stopPropagation()"><button class="btn g sm" onclick="barModal(${i.id})">Barcode</button> <button class="btn g sm" onclick="edit=${i.id};pimg=S.items.find(x=>x.id===${i.id}).img||'';render()">Edit</button> <button class="btn r sm" onclick="delItem(${i.id})">Delete</button></td></tr>`).join('')}</table></div>`
+            },
+            rep() {
+                const L = S.sales.filter(x => day(x.t) >= R.f && day(x.t) <= R.t && (!R.c || x.cashier === R.c)), by = {}, bc = {}, ti = {};
+                L.forEach(x => {by[x.pay] = (by[x.pay] || 0) + x.total; bc[x.cn] = (bc[x.cn] || 0) + x.total; x.lines.forEach(l => {const t = ti[l.name] || (ti[l.name] = {q: 0, a: 0}); t.q += l.qty; t.a += l.qty * l.price})});
+                const cst = x => x.lines.reduce((b, l) => b + l.qty * (l.cost != null ? l.cost : ((S.items.find(i => i.id === l.id) || {}).cost || 0)), 0), G = {};
+                L.forEach(x => {const k = R.p === 'd' ? String(new Date(x.t).getHours()).padStart(2, '0') + ':00' : R.p === 'y' ? day(x.t).slice(0, 7) : day(x.t); const g = G[k] || (G[k] = {n: 0, g: 0, x: 0, c: 0}); g.n++; g.g += x.sub; g.x += x.disc; g.c += cst(x)});
+                const cg = L.reduce((a, x) => a + x.lines.reduce((b, l) => b + l.qty * (l.cost != null ? l.cost : ((S.items.find(i => i.id === l.id) || {}).cost || 0)), 0), 0), gross = L.reduce((a, x) => a + x.sub, 0), d = L.reduce((a, x) => a + x.disc, 0), tr = o => Object.entries(o).map(([k, v]) => `<tr><td>${e(k)}</td><td class="r">${m2(v)}</td></tr>`).join('');
+                return `<div class="card"><div class="np row"><div><label>From</label><input type="date" value="${R.f}" onchange="R.f=this.value;R.p='';render()"></div><div><label>To</label><input type="date" value="${R.t}" onchange="R.t=this.value;R.p='';render()"></div><div><label>Cashier</label><select onchange="R.c=this.value;render()"><option value="">All</option>${S.users.map(u => `<option value="${e(u.u)}" ${R.c === u.u ? 'selected' : ''}>${e(u.n)}</option>`).join('')}</select></div></div><p class="np">${[['d', 'Daily'], ['w', 'Weekly'], ['m', 'Monthly'], ['y', 'Yearly']].map(x => `<button class="btn ${R.p === x[0] ? '' : 'g'}" onclick="setP('${x[0]}')">${x[1]}</button>`).join(' ')} ${R.p ? `<button class="btn g" onclick="shiftP(-1)">◀ Previous</button> <button class="btn g" onclick="shiftP(1)">Next ▶</button>` : ''} <button class="btn ok" onclick="pgStyle('L');window.print()">🖨️ Print report</button></p>
+ <div style="text-align:center">${logoImg(50)}<h2>${e(S.co.name)} – ${({d: 'Daily', w: 'Weekly', m: 'Monthly', y: 'Yearly'})[R.p] || 'Custom'} Sales Summary Report</h2>${R.f === R.t ? R.f : R.f + ' to ' + R.t}${S.co.showTin && S.co.tin ? '<br>TIN/BIR Reg. No.: ' + e(S.co.tin) : ''}</div>
+ <div class="k" style="margin:10px 0"><div>Transactions<b>${L.length}</b></div><div>Gross sales<b>${m2(gross)}</b></div><div>Discounts<b>${m2(d)}</b></div><div>Net sales<b>${m2(gross - d)}</b></div><div>Cost of goods<b>${m2(cg)}</b></div><div>Gross profit<b>${m2(gross - d - cg)}</b></div></div>
+ <h3>Summary by ${R.p === 'd' ? 'hour' : R.p === 'y' ? 'month' : 'day'}</h3><div class="wrap"><table><tr><th>${R.p === 'd' ? 'Hour' : R.p === 'y' ? 'Month' : 'Date'}</th><th class="r">Trans.</th><th class="r">Gross</th><th class="r">Discounts</th><th class="r">Net sales</th><th class="r">Cost</th><th class="r">Profit</th></tr>${Object.keys(G).sort().map(k => {const g = G[k]; return `<tr><td>${k}</td><td class="r">${g.n}</td><td class="r">${m2(g.g)}</td><td class="r">${m2(g.x)}</td><td class="r">${m2(g.g - g.x)}</td><td class="r">${m2(g.c)}</td><td class="r">${m2(g.g - g.x - g.c)}</td></tr>`}).join('') || '<tr><td colspan="7">No sales in this period</td></tr>'}<tr><th>TOTAL</th><th class="r">${L.length}</th><th class="r">${m2(gross)}</th><th class="r">${m2(d)}</th><th class="r">${m2(gross - d)}</th><th class="r">${m2(cg)}</th><th class="r">${m2(gross - d - cg)}</th></tr></table></div>
+ <div class="row" style="align-items:flex-start"><div><h3>By payment method</h3><table>${tr(by)}</table></div><div><h3>By cashier</h3><table>${tr(bc)}</table></div></div>
+ <h3>Items sold</h3><div class="wrap"><table><tr><th>Item</th><th class="r">Qty</th><th class="r">Amount</th></tr>${Object.entries(ti).sort((a, b) => b[1].a - a[1].a).map(([k, v]) => `<tr><td>${e(k)}</td><td class="r">${v.q}</td><td class="r">${m2(v.a)}</td></tr>`).join('')}</table></div>
+ <h3>Low stock (3 or less)</h3><p>${S.items.filter(i => i.stock <= 3).map(i => e(i.name) + ' (' + i.stock + ')').join(', ') || 'None'}</p><div style="display:flex;gap:30px;margin-top:34px"><div style="flex:1;border-top:1px solid #000;padding-top:4px">Prepared by</div><div style="flex:1;border-top:1px solid #000;padding-top:4px">Checked / Approved by</div></div><p><small>Printed: ${new Date().toLocaleString()}</small></p></div>`
+            },
+            usr() {
+                return `<div class="card"><h2>Add cashier / user</h2><div class="row"><div><label>Full name</label><input id="un" style="width:100%"></div><div><label>Username</label><input id="uu" style="width:100%"></div><div><label>Password</label><div style="display:flex;gap:6px"><input id="up" type="password" style="flex:1;min-width:0" autocomplete="new-password"><button class="btn g sm" type="button" onclick="eye('up')" title="Show / hide password">👁</button></div></div><div><label>Role</label><select id="ur" style="width:100%"><option value="cashier">cashier</option><option value="admin">admin</option></select></div></div><p><button class="btn" onclick="addUser()">Add user</button></p></div>
+ <div class="card wrap"><h2>Users (edit, then press Save)</h2><p class="np"><button class="btn g sm" onclick="badgeModal(-1)">🖨️ Print all login badges</button> <small>Each user has a barcode badge: scan it on the login screen to sign in (cashiers and admins).</small></p><table><tr><th>Full name</th><th>Username</th><th>Role</th><th>Current password</th><th>New password</th><th>Login barcode</th><th></th></tr>${S.users.map((u, i) => `<tr><td><input id="en_${i}" value="${e(u.n)}"></td><td><input id="eu_${i}" value="${e(u.u)}"></td><td><select id="er_${i}">${['cashier', 'admin'].map(r => `<option value="${r}" ${u.r === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td><td style="white-space:nowrap"><span id="pv_${i}" data-s="0">••••••</span> <button class="btn g sm" id="pb_${i}" onclick="tglPw(${i})">👁 Show</button></td><td style="white-space:nowrap"><input id="ep_${i}" type="password" placeholder="leave blank to keep"> <button class="btn g sm" onclick="tglNew(${i})" title="Show/hide typing">👁</button></td><td style="text-align:center"><svg class="bc" data-c="${e(u.bc)}" data-h="28"></svg><br><button class="btn g sm" onclick="badgeModal(${i})">🖨️ Badge</button> <button class="btn g sm" onclick="regenBc(${i})">New</button></td><td style="white-space:nowrap"><button class="btn sm" onclick="saveUser(${i})">Save</button> <button class="btn r sm" onclick="delUser('${e(u.u)}')">Delete</button></td></tr>`).join('')}</table></div>`
+            },
+            set() {
+                const c = S.co; return `<div class="card"><h2>Company &amp; receipt settings</h2><div class="row"><div><label>Business name</label><input id="cn" style="width:100%" value="${e(c.name)}"></div><div><label>Address</label><input id="ca" style="width:100%" value="${e(c.addr)}"></div><div><label>Contact</label><input id="cc2" style="width:100%" value="${e(c.contact)}"></div></div>
+ <div class="row"><div><label>VAT REG TIN</label><input id="cv" style="width:100%" value="${e(c.vtin)}"></div><div><label>MIN (Machine Identification No.)</label><input id="cm" style="width:100%" value="${e(c.min)}"></div><div><label>SN (Serial No.)</label><input id="cz" style="width:100%" value="${e(c.sn)}"></div></div>
+ <div class="row"><div><label>TIN / BIR Reg. No. (optional)</label><input id="ct" style="width:100%" value="${e(c.tin)}"></div><div><label>Receipt footer</label><input id="cf" style="width:100%" value="${e(c.foot)}"></div></div><div class="row"><div><label>Receipt paper size (ready to print)</label><select id="cpp" style="width:100%">${[['80', '80mm'], ['58', '58mm'], ['L', 'Letter 8.5x11 (narrow, 1 page)']].map(x => `<option value="${x[0]}" ${(c.paper || '80') === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></div><div><label>VAT %</label><input id="cvr" type="number" min="0" step="0.01" style="width:100%" value="${vr()}"></div><div><label>Stock Alert (low stock at or below)</label><input id="csa" type="number" min="0" step="1" style="width:100%" value="${sa()}"></div></div><div><label>Receipt footer text (printed after Signature &amp; Thank you; one line per row)</label><textarea id="cf2" rows="11" style="width:100%">${e(c.f2 == null ? DEF2 : c.f2)}</textarea></div><p><label style="display:inline;color:var(--tx)"><input type="checkbox" id="cs" ${c.showTin ? 'checked' : ''}> Print TIN / BIR Reg. No. on receipts and reports</label></p>
+ <h3>Letter size print (8.5×11, Narrow margins, fits 1 page)</h3><p><small>Own logo and footer text for Letter printing. Set paper size above to Letter to use it automatically, or press 📄 Letter size on any receipt.</small></p><input type="file" accept="image/*" onchange="upLLogo(this.files[0])"> ${c.llogo ? '<button class="btn g sm" onclick="S.co.llogo=\'\';save();render()">Remove letter logo</button>' : ''}
+ <div class="row"><div><label id="l_lvw">Width: ${c.lw || 160}px</label><input id="lvw" type="range" min="40" max="500" value="${c.lw || 160}" oninput="lvIn()"></div><div><label id="l_lvh">Height: ${c.lhh || 70}px</label><input id="lvh" type="range" min="20" max="250" value="${c.lhh || 70}" oninput="lvIn()"></div><div><label>Fit</label><select id="lvf" onchange="lvIn()">${['contain', 'cover', 'fill'].map(x => `<option ${(c.lf || 'contain') === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
+ <div class="row"><div><label id="l_lvz">Zoom: ${c.lz || 100}%</label><input id="lvz" type="range" min="100" max="400" value="${c.lz || 100}" oninput="lvIn()"></div><div><label id="l_lvx">Crop left/right: ${c.lx == null ? 50 : c.lx}%</label><input id="lvx" type="range" min="0" max="100" value="${c.lx == null ? 50 : c.lx}" oninput="lvIn()"></div><div><label id="l_lvy">Crop up/down: ${c.ly == null ? 50 : c.ly}%</label><input id="lvy" type="range" min="0" max="100" value="${c.ly == null ? 50 : c.ly}" oninput="lvIn()"></div></div>
+ <p>Preview:</p><div class="logoBox" id="lp3">${lLogo() || '<small>No letter logo yet</small>'}</div>
+ <label>Letter print footer text (separate from receipt footer; one line per row)</label><textarea id="lft" rows="4" style="width:100%" oninput="lvIn()">${e(c.lfoot == null ? LF : c.lfoot)}</textarea>
+ <p><button class="btn g sm" onclick="lvIn();save();letterTest()">Preview Letter print</button></p>
+ <h3>Hardware</h3><p><small>Barcode scanner (keyboard type): scan into the POS box or the Add item barcode box. Printer: pick paper size, then Print. Cash drawer on the printer opens through the printer driver ("open drawer on print"), or press Connect for a USB/serial printer (Chrome/Edge). Monitor/touchscreen: layout adjusts to any screen.</small></p><label style="display:inline;color:var(--tx)"><input type="checkbox" id="cdr" ${c.drw ? 'checked' : ''}> Open cash drawer on Cash sales</label> <button class="btn g sm" onclick="drwConnect()">Connect drawer/printer</button> <button class="btn g sm" onclick="drwOpen()">Test open drawer</button>
+ <h3>Logo</h3><input type="file" accept="image/*" onchange="upLogo(this.files[0])"> ${c.logo ? '<button class="btn g sm" onclick="S.co.logo=\'\';save();render()">Remove logo</button>' : ''}
+ <div class="row"><div><label>Fit</label><select id="fit" onchange="prevLogo()">${['contain', 'cover', 'fill'].map(x => `<option ${c.fit === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div><div><label>Logo height on receipt: ${c.lh}px</label><input id="lh" type="range" min="30" max="140" value="${c.lh}" oninput="prevLogo()"></div></div>
+ <p>Preview (receipt width):</p><div class="logoBox" style="width:300px" id="lp2">${logoImg() || '<small>No logo yet</small>'}</div><h3>Login cover logo</h3><p><small>Upload a cover image (kept up to 1920×1080). Use the sliders to resize and crop.</small></p><input type="file" accept="image/*" onchange="upCover(this.files[0])"> ${c.cover ? '<button class="btn g sm" onclick="S.co.cover=\'\';save();render()">Remove cover logo</button>' : ''}
+ <div class="row"><div><label id="l_cvw">Width: ${c.cw || 260}px</label><input id="cvw" type="range" min="100" max="1920" value="${c.cw || 260}" oninput="cvIn()"></div><div><label id="l_cvh">Height: ${c.ch || 260}px</label><input id="cvh" type="range" min="100" max="1080" value="${c.ch || 260}" oninput="cvIn()"></div></div>
+ <div class="row"><div><label>Fit (cover = fill and crop)</label><select id="cvf" onchange="cvIn()">${['contain', 'cover', 'fill'].map(x => `<option ${(c.cf || 'contain') === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div><div><label id="l_cvz">Zoom: ${c.cz || 100}%</label><input id="cvz" type="range" min="100" max="400" value="${c.cz || 100}" oninput="cvIn()"></div></div>
+ <div class="row"><div><label id="l_cvx">Crop left/right: ${c.cx == null ? 50 : c.cx}%</label><input id="cvx" type="range" min="0" max="100" value="${c.cx == null ? 50 : c.cx}" oninput="cvIn()"></div><div><label id="l_cvy">Crop up/down: ${c.cy == null ? 50 : c.cy}%</label><input id="cvy" type="range" min="0" max="100" value="${c.cy == null ? 50 : c.cy}" oninput="cvIn()"></div></div>
+ <p><label style="display:inline;color:var(--tx)"><input type="checkbox" id="cvt" onchange="cvIn()" ${c.ct === false ? '' : 'checked'}> Show business name under the cover</label></p>
+ <p><button class="btn g sm" onclick="cvFull()">Full HD 1920×1080</button> <button class="btn g sm" onclick="cvReset()">Reset crop</button></p>
+ <p>Preview:</p><div class="logoBox" style="max-width:100%;overflow:auto" id="cp2">${coverImg() || '<small>No cover logo yet</small>'}</div>
+ <p><button class="btn" onclick="saveCo()">Save settings</button></p></div>`},
+            bak() {
+                const d = JSON.stringify({...S, bk: []}); return `<div class="card"><h2>📦 Copy to another computer / device</h2><p>Make a copy of this POS that already contains your <b>usernames, passwords, items and settings</b>. Send that file to the other computer, phone or tablet and open it: the same logins work there.</p><p><button class="btn ok" onclick="portable(false)">⬇ Portable copy (accounts, items, settings)</button> <button class="btn g" onclick="portable(true)">⬇ Full copy (+ sales history)</button></p><p><small>Each device keeps its own sales after copying. If you change a password later, make a new portable copy and open it on the other device — the accounts update automatically. The file shows passwords to anyone who opens it, so send it privately and keep it safe.</small></p></div><div class="card"><h2>Backup &amp; restore</h2><p>Data is saved in this browser automatically. A snapshot is also kept at every shift open/close and every 10 sales (last 5 kept).</p><p><button class="btn" onclick="bkNow()">Backup now</button></p>${S.bk.map((b, i) => `<div class="ln"><span>${new Date(b.t).toLocaleString()}</span><button class="btn g sm" onclick="restoreSnap(${i})">Restore</button></div>`).join('')}
+ <h3>Copy full backup (paste into Notepad and keep safe)</h3><textarea readonly style="width:100%;height:90px" onclick="this.select()">${e(d)}</textarea><h3>Restore from pasted backup</h3><textarea id="rt" style="width:100%;height:90px"></textarea><p><button class="btn r" onclick="restore($('#rt').value)">Restore pasted backup</button></p></div>`
+            }
+        };
+        render();
+        /* Full screen: browsers only allow it after a click/key press, so it starts on the first one */
+        function toggleFs() {const d = document, r = d.documentElement; try {if (d.fullscreenElement || d.webkitFullscreenElement) {(d.exitFullscreen || d.webkitExitFullscreen).call(d)} else {const p = (r.requestFullscreen || r.webkitRequestFullscreen).call(r); if (p && p.catch) p.catch(() => { })} } catch (x) { } }
+        (function () {
+            const d = document, r = d.documentElement; let done = false; const go = () => {if (done) return; if (d.fullscreenElement || d.webkitFullscreenElement) {done = true; return } done = true; try {const p = (r.requestFullscreen || r.webkitRequestFullscreen).call(r); if (p && p.catch) p.catch(() => { })} catch (x) { } ['click', 'keydown', 'touchend'].forEach(t => d.removeEventListener(t, go, true))};
+            try {const p = (r.requestFullscreen || r.webkitRequestFullscreen).call(r); if (p && p.catch) p.catch(() => { })} catch (x) { }
+            ['click', 'keydown', 'touchend'].forEach(t => d.addEventListener(t, go, true))
+        })();
+    </script>
+    <script>if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }))</script>
+</body>
+
+</html>
