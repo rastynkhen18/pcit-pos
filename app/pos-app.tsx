@@ -36,6 +36,7 @@ const tabs: { id: View; label: string }[] = [
   { id: "rep", label: "📊 Reports" }, { id: "usr", label: "👥 Users" }, { id: "set", label: "⚙️ Settings" },
   { id: "bak", label: "💾 Backup" },
 ];
+const cashierViews: readonly View[] = ["pos", "shift", "sales", "cli"];
 const inputClass = "max-w-full rounded-lg border border-[#23304d] bg-[#0a1120] px-2 py-2 text-sm text-[#e8edf8] outline-none focus:outline-2 focus:outline-[#2dd4bf]";
 const buttonClass = "cursor-pointer rounded-lg border-0 bg-[#0f766e] px-[14px] py-[9px] text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45";
 const ghostClass = "cursor-pointer rounded-lg border border-[#23304d] bg-[#0a1120] px-[14px] py-[9px] text-sm font-semibold text-[#e8edf8] disabled:cursor-not-allowed disabled:opacity-45";
@@ -142,7 +143,9 @@ export default function POSApp() {
     if (failed?.error) throw failed.error;
     if (!profileResult.data) throw new Error("No matching profile was found.");
 
-    setProfile(profileResult.data as Profile);
+    const refreshedProfile = profileResult.data as Profile;
+    setProfile(refreshedProfile);
+    if (refreshedProfile.role === "cashier") setView("pos");
     setProducts((productsResult.data ?? []) as Product[]);
     setShifts((shiftsResult.data ?? []) as Shift[]);
     setSales((salesResult.data ?? []) as Sale[]);
@@ -200,6 +203,7 @@ export default function POSApp() {
       if (!response.ok || !result.profile) throw new Error(result.error ?? "Unable to log in.");
       await refresh(supabase, result.profile.id);
       window.sessionStorage.setItem("pos_profile_id", result.profile.id);
+      setView(result.profile.role === "cashier" ? "pos" : "dash");
       setNotice(null);
     } catch (error) {
       setNotice({ kind: "error", text: errorMessage(error) });
@@ -318,19 +322,23 @@ export default function POSApp() {
   if (loading) return <div className="flex min-h-screen items-center justify-center bg-[#0a1120] text-[#e8edf8]">Connecting to Supabase…</div>;
   if (!profile) return <Login businessName={businessName} busy={busy} notice={notice} onSubmit={signIn} />;
 
+  const activeView: View = profile.role === "cashier"
+    ? (cashierViews.includes(view) ? view : "pos")
+    : view;
+
   return <div className="min-h-screen bg-[#0a1120] font-[system-ui,Segoe_UI,Arial,sans-serif] text-sm leading-[1.4] text-[#e8edf8] [overscroll-behavior-y:contain]">
     <div className="flex min-h-screen max-[800px]:flex-col">
       <aside className="flex w-[196px] shrink-0 flex-col gap-1 bg-[linear-gradient(180deg,#0c2b2e,#07171a)] px-2 py-3 text-white max-[800px]:sticky max-[800px]:top-0 max-[800px]:z-[4] max-[800px]:w-auto max-[800px]:flex-row max-[800px]:gap-1.5 max-[800px]:overflow-x-auto max-[800px]:p-1.5">
         <div className="mb-2 border-b border-white/20 px-1 pb-[14px] pt-1.5 text-center text-xs font-bold max-[800px]:hidden">{businessName}</div>
-        {tabs.filter(tab => tab.id !== "usr" || profile.role === "admin").map(tab =>
+        {tabs.filter(tab => profile.role === "admin" || cashierViews.includes(tab.id)).map(tab =>
           <button key={tab.id} type="button" onClick={() => setView(tab.id)}
-            className={`cursor-pointer whitespace-nowrap rounded-[10px] border-0 px-3 py-[10px] text-left text-sm font-semibold hover:bg-white/10 ${view === tab.id ? "bg-white text-[#0f766e] hover:bg-white" : "bg-transparent text-[#cfd9ee]"}`}>
+            className={`cursor-pointer whitespace-nowrap rounded-[10px] border-0 px-3 py-[10px] text-left text-sm font-semibold hover:bg-white/10 ${activeView === tab.id ? "bg-white text-[#0f766e] hover:bg-white" : "bg-transparent text-[#cfd9ee]"}`}>
             {tab.label}
           </button>)}
       </aside>
       <div className="min-w-0 flex-1">
         <header className="flex flex-wrap items-center gap-3 border-b border-[#23304d] bg-[#111b31] px-[14px] py-2 max-[800px]:sticky max-[800px]:top-0 max-[800px]:z-[5] max-[800px]:gap-2 max-[800px]:px-[10px] max-[800px]:py-1.5">
-          <b className="text-base">{tabs.find(tab => tab.id === view)?.label}</b>
+          <b className="text-base">{tabs.find(tab => tab.id === activeView)?.label}</b>
           <span className="flex-1" /><span>{profile.full_name}{currentShift ? " · Shift open" : " · No open shift"}</span>
           <FullScreen /><Button kind="ghost" onClick={() => void signOut()}>Log out</Button>
         </header>
@@ -338,7 +346,7 @@ export default function POSApp() {
           {notice && <div role="status" className={`mb-3 rounded-lg border p-3 ${notice.kind === "error" ? "border-[#f87171] text-[#f87171]" : "border-[#22c55e] text-[#22c55e]"}`}>
             {notice.text}<button className="float-right" onClick={() => setNotice(null)} aria-label="Dismiss notification">×</button>
           </div>}
-          {views[view]}
+          {views[activeView]}
         </main>
       </div>
     </div>
