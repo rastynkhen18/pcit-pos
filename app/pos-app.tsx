@@ -457,6 +457,7 @@ function POS({ products, shift, settings, busy, onCharge }: {
     discountInput: number; payment: Payment; reference: string; amountPaid: number }) => Promise<boolean>;
 }) {
   const [search, setSearch] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [payment, setPayment] = useState<Payment>("Cash");
   const [cash, setCash] = useState("");
@@ -464,7 +465,11 @@ function POS({ products, shift, settings, busy, onCharge }: {
   const [discountType, setDiscountType] = useState<"percent" | "fixed">("percent");
   const [discountInput, setDiscountInput] = useState("0");
   const [customer, setCustomer] = useState({ full_name: "", address: "", contact: "", tin: "", business_style: "" });
-  const items = products.filter(product => product.is_active && `${product.name} ${product.barcode} ${product.category ?? ""}`.toLowerCase().includes(search.toLowerCase()));
+  const activeProducts = products.filter(product => product.is_active);
+  const categories = [...new Set(activeProducts.map(product => product.category?.trim()).filter((category): category is string => Boolean(category)))];
+  const items = activeProducts.filter(product =>
+    (!selectedCategory || product.category?.trim() === selectedCategory)
+    && `${product.name} ${product.barcode} ${product.category ?? ""}`.toLowerCase().includes(search.toLowerCase()));
   const subtotal = cart.reduce((sum, line) => sum + Number(line.product.price) * line.quantity, 0);
   const discount = discountType === "percent" ? Math.min(subtotal, subtotal * Math.max(0, Number(discountInput) || 0) / 100) : Math.min(subtotal, Math.max(0, Number(discountInput) || 0));
   const total = Math.max(0, subtotal - discount);
@@ -503,11 +508,21 @@ function POS({ products, shift, settings, busy, onCharge }: {
 
   return <div className="pos-layout">
     <div><input className={`${inputClass} mb-[10px] w-full !p-3 !text-lg`} placeholder="Scan barcode or search item…" aria-label="Scan barcode or search item" value={search} onChange={event => setSearch(event.target.value)} />
-      {items.length ? <div className="pos-product-grid">{items.map(product =>
-        <button key={product.id} type="button" onClick={() => addToCart(product)} disabled={product.item_type === "product" && product.stock < 1}
-          className="rounded-xl border border-[#23304d] bg-[#111b31] p-3 text-left disabled:opacity-50">
-          <b className="block">{product.name}</b><small>{product.barcode} · {product.stock} in stock</small><strong className="mt-1 block text-[#2dd4bf]">{money(Number(product.price))}</strong>
-        </button>)}</div> : <p>No active products found.</p>}
+      <div className="pos-category-tabs" role="group" aria-label="Filter products by category">
+        <button type="button" className={!selectedCategory ? "active" : ""} aria-pressed={!selectedCategory} onClick={() => setSelectedCategory(null)}>All</button>
+        {categories.map(category => <button key={category} type="button" className={selectedCategory === category ? "active" : ""}
+          aria-pressed={selectedCategory === category} onClick={() => setSelectedCategory(category)}>{category}</button>)}
+      </div>
+      {items.length ? <div className="pos-product-grid">{items.map(product => {
+        const hue = [...product.name].reduce((value, character) => (value * 31 + character.charCodeAt(0)) % 360, 0);
+        return <button key={product.id} type="button" onClick={() => addToCart(product)} disabled={product.item_type === "product" && product.stock < 1}
+          className="pos-product-card disabled:opacity-50">
+          <span aria-hidden="true" className="pos-product-image" style={{
+            background: `linear-gradient(135deg, hsl(${hue} 70% 92%), hsl(${hue} 60% 78%))`,
+          }}>📦</span>
+          <b>{product.name}</b><strong>{money(Number(product.price))}</strong><small>Stock: {product.stock}</small>
+        </button>;
+      })}</div> : <p>No active products found.</p>}
     </div>
     <Panel className="sticky top-2 self-start"><h2 className="mb-2 text-[17px] font-bold">Current sale</h2>
       {!shift && <p className="text-[#f87171]">Open your shift in the Shift tab first.</p>}
@@ -545,7 +560,7 @@ function POS({ products, shift, settings, busy, onCharge }: {
         : <Field label="Reference no." value={reference} onChange={setReference} />}
       {payment === "Cash" && <><div className="pos-cash-amounts">{[0, 100, 200, 500, 1000].map(amount =>
         <Button key={amount} kind="ghost" onClick={() => setCash(amount ? String((Number(cash) || 0) + amount) : String(total))}>{amount ? `+${amount}` : "Exact"}</Button>)}</div><p>Change: <b>{money(change)}</b></p></>}
-      <div className="mt-2 flex gap-2"><Button kind="ghost" onClick={() => setCart([])}>Clear</Button><Button disabled={busy || !shift || !cart.length} onClick={() => void charge()}>{busy ? "Saving…" : "CHARGE"}</Button></div>
+      <div className="mt-2 flex gap-2"><Button kind="ghost" className="flex-1" onClick={() => setCart([])}>Clear</Button><Button className="flex-1 !bg-[#22c55e]" disabled={busy || !shift || !cart.length} onClick={() => void charge()}>{busy ? "Saving…" : "CHARGE"}</Button></div>
     </Panel>
   </div>;
 }
