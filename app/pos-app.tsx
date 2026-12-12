@@ -32,7 +32,7 @@ type Settings = {
   min_number: string | null; serial_number: string | null; show_tin: boolean; vat_rate: number; low_stock_threshold: number;
   receipt_footer: string | null; letter_footer: string | null; paper_size: "58" | "80" | "L";
 };
-type CartLine = { product: Product; quantity: number };
+type CartLine = { product: Product; quantity: number; name: string; price: number };
 type Notice = { kind: "error" | "success"; text: string };
 
 const tabs: { id: View; label: string }[] = [
@@ -55,6 +55,8 @@ const tableClass = "w-full border-collapse text-left max-[800px]:text-[12.5px] [
 const money = (value: number) => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(value || 0);
 const dateTime = (value: string) => new Date(value).toLocaleString();
 const localDateKey = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+const isServiceProduct = (product: Product) => product.item_type === "service"
+  || /^services?$/i.test(product.category?.trim() ?? "");
 function errorMessage(error: unknown) {
   if (error instanceof Error && error.message) return error.message;
   if (typeof error === "string" && error.trim()) return error;
@@ -428,7 +430,7 @@ function Dashboard({ profile, products, sales, expenses, settings, onAddExpense 
   const todayExpenses = expenses.filter(expense => expense.incurred_at.slice(0, 10) === today);
   const gross = todaySales.reduce((sum, sale) => sum + Number(sale.total), 0);
   const expenseTotal = todayExpenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
-  const lowStock = products.filter(product => product.item_type === "product" && product.stock <= settings.low_stock_threshold).length;
+  const lowStock = products.filter(product => !isServiceProduct(product) && product.stock <= settings.low_stock_threshold).length;
   const lastSevenDays = Array.from({ length: 7 }, (_, index) => {
     const date = new Date();
     date.setHours(12, 0, 0, 0);
@@ -533,12 +535,13 @@ function Stats({ items }: { items: [string, string][] }) {
 
 function POS({ products, shift, settings, busy, onError, onCharge }: {
   products: Product[]; shift: Shift | null; settings: Settings; busy: boolean; onError: (message: string) => void;
-  onCharge: (sale: { customer: Record<string, string>; items: { product_id: string; quantity: number }[]; discountType: string | null;
+  onCharge: (sale: { customer: Record<string, string>; items: { product_id: string; quantity: number; name?: string; price?: number }[]; discountType: string | null;
     discountInput: number; payment: Payment; reference: string; amountPaid: number }) => Promise<boolean>;
 }) {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
   const [payment, setPayment] = useState<Payment>("Cash");
   const [cash, setCash] = useState("");
   const [reference, setReference] = useState("");
@@ -550,20 +553,21 @@ function POS({ products, shift, settings, busy, onError, onCharge }: {
   const items = activeProducts.filter(product =>
     (!selectedCategory || product.category?.trim() === selectedCategory)
     && `${product.name} ${product.barcode} ${product.category ?? ""}`.toLowerCase().includes(search.toLowerCase()));
-  const subtotal = cart.reduce((sum, line) => sum + Number(line.product.price) * line.quantity, 0);
+  const subtotal = cart.reduce((sum, line) => sum + line.price * line.quantity, 0);
   const discount = discountType === "percent" ? Math.min(subtotal, subtotal * Math.max(0, Number(discountInput) || 0) / 100) : Math.min(subtotal, Math.max(0, Number(discountInput) || 0));
   const total = Math.max(0, subtotal - discount);
   const taxableTotal = subtotal ? cart.filter(line => line.product.tax_type === "T")
-    .reduce((sum, line) => sum + Number(line.product.price) * line.quantity, 0) * (total / subtotal) : 0;
+    .reduce((sum, line) => sum + line.price * line.quantity, 0) * (total / subtotal) : 0;
   const vatIncluded = settings.vat_rate > 0 ? taxableTotal - taxableTotal / (1 + Number(settings.vat_rate) / 100) : 0;
   const change = Math.max(0, (Number(cash) || 0) - total);
+  const editingService = cart.find(line => line.product.id === editingServiceId) ?? null;
 
   function addToCart(product: Product) {
     setCart(current => {
       const existing = current.find(line => line.product.id === product.id);
       if (existing) return current.map(line => line.product.id === product.id
-        ? { ...line, quantity: Math.min(product.item_type === "product" ? product.stock : Number.MAX_SAFE_INTEGER, line.quantity + 1) } : line);
-      return [...current, { product, quantity: 1 }];
+        ? { ...line, quantity: isServiceProduct(product) ? line.quantity + 1 : Math.min(product.stock, line.quantity + 1) } : line);
+      return [...current, { product, quantity: 1, name: product.name, price: Number(product.price) }];
     });
   }
 
@@ -575,7 +579,11 @@ function POS({ products, shift, settings, busy, onError, onCharge }: {
       const amountPaid = payment === "Cash" || payment === "Credit" ? Number(cash) || 0 : total;
       const saved = await onCharge({
         customer,
-        items: cart.map(line => ({ product_id: line.product.id, quantity: line.quantity })),
+        items: cart.map(line => ({
+          product_id: line.product.id,
+          quantity: line.quantity,
+          ...(isServiceProduct(line.product) ? { name: line.name, price: line.price } : {}),
+        })),
         discountType, discountInput: Number(discountInput) || 0, payment,
         reference: reference.trim(), amountPaid,
       });
@@ -599,26 +607,29 @@ function POS({ products, shift, settings, busy, onError, onCharge }: {
       </div>
       {items.length ? <div className="pos-product-grid">{items.map(product => {
         const hue = [...product.name].reduce((value, character) => (value * 31 + character.charCodeAt(0)) % 360, 0);
-        return <button key={product.id} type="button" onClick={() => addToCart(product)} disabled={product.item_type === "product" && product.stock < 1}
+        return <button key={product.id} type="button" onClick={() => addToCart(product)} disabled={!isServiceProduct(product) && product.stock < 1}
           className="pos-product-card disabled:opacity-50">
           <span aria-hidden="true" className="pos-product-image" style={{
             background: `linear-gradient(135deg, hsl(${hue} 70% 92%), hsl(${hue} 60% 78%))`,
           }}>{product.image_path ? <Image src={product.image_path} alt="" width={100} height={64} unoptimized className="h-full w-full rounded-md object-cover" /> : "📦"}</span>
-          <b>{product.name}</b><strong>{money(Number(product.price))}</strong><small>Stock: {product.stock}</small>
+          <b>{product.name}</b><strong>{money(Number(product.price))}</strong><small>{isServiceProduct(product) ? "Service" : `Stock: ${product.stock}`}</small>
         </button>;
       })}</div> : <p>No active products found.</p>}
     </div>
     <Panel className="sticky top-2 self-start"><h2 className="mb-2 text-[17px] font-bold">Current sale</h2>
       {!shift && <p className="text-[#f87171]">Open your shift in the Shift tab first.</p>}
       {cart.length ? <div className="mb-3 space-y-2">{cart.map(line => <div key={line.product.id} className="flex items-center gap-2 border-b border-[#23304d] pb-2">
-        <div className="min-w-0 flex-1"><b className="block truncate">{line.product.name}</b><small>{money(Number(line.product.price))} each</small></div>
-        <input type="number" min="1" max={line.product.item_type === "product" ? line.product.stock : undefined} value={line.quantity} aria-label={`Quantity for ${line.product.name}`}
+        <div className="min-w-0 flex-1"><b className="block truncate">{line.name}</b>
+          <small>{money(line.price)} each{line.price !== Number(line.product.price) && ` (list ${money(Number(line.product.price))})`}</small></div>
+        {isServiceProduct(line.product) && <Button kind="ghost" aria-label={`Edit ${line.name} for this sale`}
+          onClick={() => setEditingServiceId(line.product.id)}>✎</Button>}
+        <input type="number" min="1" max={!isServiceProduct(line.product) ? line.product.stock : undefined} value={line.quantity} aria-label={`Quantity for ${line.name}`}
           className={`${inputClass} w-[70px]`} onChange={event => {
             const quantity = Math.max(1, Number(event.target.value) || 1);
             setCart(current => current.map(item => item.product.id === line.product.id
-              ? { ...item, quantity: line.product.item_type === "product" ? Math.min(quantity, line.product.stock) : quantity } : item));
+              ? { ...item, quantity: !isServiceProduct(line.product) ? Math.min(quantity, line.product.stock) : quantity } : item));
           }} />
-        <Button kind="ghost" onClick={() => setCart(current => current.filter(item => item.product.id !== line.product.id))}>×</Button>
+        <Button kind="ghost" aria-label={`Remove ${line.name}`} onClick={() => setCart(current => current.filter(item => item.product.id !== line.product.id))}>×</Button>
       </div>)}</div> : <p className="text-[#93a1bd]">Cart is empty</p>}
       <details className="my-2 rounded-lg border border-dashed border-[#23304d] bg-[#0a1120] px-2 py-1.5">
         <summary className="cursor-pointer font-semibold">👤 Customer details (optional)</summary>
@@ -646,6 +657,54 @@ function POS({ products, shift, settings, busy, onError, onCharge }: {
         <Button key={amount} kind="ghost" onClick={() => setCash(amount ? String((Number(cash) || 0) + amount) : String(total))}>{amount ? `+${amount}` : "Exact"}</Button>)}</div><p>Change: <b>{money(change)}</b></p></>}
       <div className="mt-2 flex gap-2"><Button kind="ghost" className="flex-1" onClick={() => setCart([])}>Clear</Button><Button className="flex-1 !bg-[#22c55e]" disabled={busy || !shift || !cart.length} onClick={() => void charge()}>{busy ? "Saving…" : "CHARGE"}</Button></div>
     </Panel>
+    {editingService && <ServiceSaleEditDialog line={editingService}
+      onClose={() => setEditingServiceId(null)}
+      onApply={(name, price) => {
+        setCart(current => current.map(line => line.product.id === editingService.product.id ? { ...line, name, price } : line));
+        setEditingServiceId(null);
+      }} />}
+  </div>;
+}
+
+function ServiceSaleEditDialog({ line, onClose, onApply }: {
+  line: CartLine; onClose: () => void; onApply: (name: string, price: number) => void;
+}) {
+  const [name, setName] = useState(line.name);
+  const [price, setPrice] = useState(String(line.price));
+  const [error, setError] = useState("");
+
+  function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const description = name.trim();
+    const numericPrice = Number(price);
+    if (!description || price.trim() === "" || !Number.isFinite(numericPrice) || numericPrice < 0) {
+      setError("Enter a description and a valid non-negative price.");
+      return;
+    }
+    onApply(description, Math.round(numericPrice * 100) / 100);
+  }
+
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="presentation"
+    onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="w-full max-w-sm rounded-xl border border-[#23304d] bg-[#111b31] p-4 shadow-2xl"
+      role="dialog" aria-modal="true" aria-labelledby="edit-service-title">
+      <form onSubmit={apply}>
+        <h2 id="edit-service-title" className="mb-3 text-lg font-bold">Edit service for this sale</h2>
+        <label className="mb-2 block"><span className={labelClass}>Description</span>
+          <textarea className={`${inputClass} w-full`} rows={3} value={name} onChange={event => setName(event.target.value)} required />
+        </label>
+        <label className="block"><span className={labelClass}>Price ₱ (each)</span>
+          <input className={`${inputClass} w-full`} type="number" min="0" step="0.01" value={price}
+            onChange={event => setPrice(event.target.value)} required />
+        </label>
+        <p className="my-3 text-xs text-[#93a1bd]">Only this sale changes. Inventory price remains {money(Number(line.product.price))}.</p>
+        {error && <p role="alert" className="mb-2 text-sm text-[#f87171]">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button kind="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit">Apply</Button>
+        </div>
+      </form>
+    </div>
   </div>;
 }
 
@@ -1052,10 +1111,10 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
       </form>
     </Panel>}
     <Panel><h2 className="mb-2 text-[17px] font-bold">Inventory ({products.length})</h2>
-      {products.some(product => product.item_type === "product" && product.stock <= lowStockThreshold) &&
+      {products.some(product => !isServiceProduct(product) && product.stock <= lowStockThreshold) &&
         <p className="mb-2 rounded-lg border border-[#f87171]/40 bg-[#f87171]/10 p-2 font-bold text-[#f87171]">
           ⚠️ Stock alert ({lowStockThreshold} or below): {products.filter(product =>
-            product.item_type === "product" && product.stock <= lowStockThreshold).map(product =>
+            !isServiceProduct(product) && product.stock <= lowStockThreshold).map(product =>
               `${product.name} (${product.stock})`).join(", ")}
         </p>}
       <div className="mb-2 flex flex-wrap gap-2"><input className={`${inputClass} min-w-[180px] flex-1`} value={search}
@@ -1099,7 +1158,7 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
               {product.category ?? "Uncategorized"} · {product.tax_type}{product.serial_number ? ` · SN ${product.serial_number}` : ""}
             </small></span></span></td>
           <td>{product.barcode}</td><td>{money(Number(product.cost))}</td><td>{money(Number(product.price))}</td>
-          <td className={product.item_type === "product" && product.stock <= lowStockThreshold ? "font-bold text-[#f87171]" : ""}>{product.stock}</td>
+          <td className={!isServiceProduct(product) && product.stock <= lowStockThreshold ? "font-bold text-[#f87171]" : ""}>{product.stock}</td>
           {canManage && <>
             <td className="whitespace-nowrap" onClick={event => event.stopPropagation()}>
               <Button kind="ghost" className="!px-2 !py-1" disabled={busy} onClick={() => showBarcodeLabels({
@@ -1159,7 +1218,7 @@ function Reports({ sales, saleItems, expenses, shifts, products, settings }: {
   const cash = rangeSales.filter(sale => sale.payment_method === "Cash").reduce((sum, sale) => sum + Number(sale.total), 0);
   const expensesTotal = expenses.filter(expense => expense.incurred_at.slice(0, 10) >= from && expense.incurred_at.slice(0, 10) <= to)
     .reduce((sum, expense) => sum + Number(expense.amount), 0);
-  const lowStock = products.filter(product => product.item_type === "product" && product.stock <= settings.low_stock_threshold);
+  const lowStock = products.filter(product => !isServiceProduct(product) && product.stock <= settings.low_stock_threshold);
   const periodSaleIds = new Set(rangeSales.map(sale => sale.id));
   const byDay = new Map<string, { transactions: number; total: number }>();
   const byPayment = new Map<Payment, number>();

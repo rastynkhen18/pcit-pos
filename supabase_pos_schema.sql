@@ -183,6 +183,9 @@ declare
   v_item jsonb;
   v_product public.products%rowtype;
   v_quantity integer;
+  v_line_name text;
+  v_line_price numeric(12,2);
+  v_is_service boolean;
 begin
   if p_cashier_id is null or not exists (
     select 1 from public.profiles where id = p_cashier_id
@@ -239,11 +242,35 @@ begin
     if not found then
       raise exception 'A selected product is no longer available';
     end if;
-    if v_product.item_type = 'product' and v_product.stock < v_quantity then
+    v_is_service := v_product.item_type = 'service'
+      or lower(trim(coalesce(v_product.category, ''))) in ('service', 'services');
+    v_line_name := v_product.name;
+    v_line_price := v_product.price;
+    if v_is_service then
+      if v_item ? 'name' then
+        if jsonb_typeof(v_item->'name') <> 'string' then
+          raise exception 'Service descriptions must be text';
+        end if;
+        v_line_name := nullif(trim(v_item->>'name'), '');
+        if v_line_name is null then
+          raise exception 'Service description is required';
+        end if;
+      end if;
+      if v_item ? 'price' then
+        if jsonb_typeof(v_item->'price') <> 'number' then
+          raise exception 'Service price must be a number';
+        end if;
+        v_line_price := (v_item->>'price')::numeric;
+      end if;
+      if v_line_price < 0 then
+        raise exception 'Service price cannot be negative';
+      end if;
+    end if;
+    if not v_is_service and v_product.stock < v_quantity then
       raise exception 'Insufficient stock for %', v_product.name;
     end if;
 
-    v_subtotal := v_subtotal + round(v_product.price * v_quantity, 2);
+    v_subtotal := v_subtotal + round(v_line_price * v_quantity, 2);
   end loop;
 
   if p_discount_type = 'percent' then
@@ -300,19 +327,41 @@ begin
     from public.products
     where id = (v_item->>'product_id')::uuid and is_active
     for update;
+    v_is_service := v_product.item_type = 'service'
+      or lower(trim(coalesce(v_product.category, ''))) in ('service', 'services');
+    v_line_name := v_product.name;
+    v_line_price := v_product.price;
+    if v_is_service and v_item ? 'name' then
+      if jsonb_typeof(v_item->'name') <> 'string' then
+        raise exception 'Service descriptions must be text';
+      end if;
+      v_line_name := nullif(trim(v_item->>'name'), '');
+      if v_line_name is null then
+        raise exception 'Service description is required';
+      end if;
+    end if;
+    if v_is_service and v_item ? 'price' then
+      if jsonb_typeof(v_item->'price') <> 'number' then
+        raise exception 'Service price must be a number';
+      end if;
+      v_line_price := (v_item->>'price')::numeric;
+    end if;
+    if v_line_price < 0 then
+      raise exception 'Service price cannot be negative';
+    end if;
 
     insert into public.sale_items (
       sale_id, product_id, product_name, barcode, serial_number,
       quantity, unit_price, unit_cost, tax_type, line_total
     )
     values (
-      v_sale_id, v_product.id, v_product.name, v_product.barcode,
-      v_product.serial_number, v_quantity, v_product.price, v_product.cost,
-      v_product.tax_type, round(v_product.price * v_quantity, 2)
+      v_sale_id, v_product.id, v_line_name, v_product.barcode,
+      v_product.serial_number, v_quantity, v_line_price, v_product.cost,
+      v_product.tax_type, round(v_line_price * v_quantity, 2)
     )
     returning id into v_sale_item_id;
 
-    if v_product.item_type = 'product' then
+    if not v_is_service then
       update public.products
       set stock = stock - v_quantity, updated_at = now()
       where id = v_product.id;
