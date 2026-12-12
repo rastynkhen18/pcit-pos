@@ -309,14 +309,6 @@ export default function POSApp() {
         if (error) throw error;
         await reload();
       }, "Product updated.")}
-      onAdjust={(productId, delta, note) => runAction(async () => {
-        if (!supabase || !profile) throw new Error("Sign in first.");
-        const { error } = await supabase.rpc("adjust_product_stock", {
-          p_product_id: productId, p_quantity_delta: delta, p_note: note, p_changed_by: profile.id,
-        });
-        if (error) throw error;
-        await reload();
-      }, "Stock updated.")}
       onDelete={productId => runAction(async () => {
         if (!supabase) throw new Error("Sign in first.");
         const deletion = supabase.from("products").delete();
@@ -863,11 +855,10 @@ function BarcodeLabelDialog({ item, onClose }: {
   </div>;
 }
 
-function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpdate, onAdjust, onDelete }: {
+function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpdate, onDelete }: {
   products: Product[]; lowStockThreshold: number; canManage: boolean; busy: boolean;
   onAdd: (product: Omit<Product, "id" | "is_active">) => Promise<boolean>;
   onUpdate: (id: string, product: Omit<Product, "id" | "is_active" | "stock">) => Promise<boolean>;
-  onAdjust: (id: string, delta: number, note: string) => Promise<boolean>;
   onDelete: (id: string | string[]) => Promise<boolean>;
 }) {
   const [search, setSearch] = useState("");
@@ -1011,7 +1002,7 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
           <Field name="price" label="Price ₱" type="number" min={0} step={0.01} value={editingProduct?.price ?? ""} required />
           <Field name="cost" label="Cost ₱" type="number" min={0} step={0.01} value={editingProduct?.cost ?? "0"} />
           {editingProduct
-            ? <Field label="Stock (use adjustment below)" value={editingProduct.stock} readOnly />
+            ? <Field label="Stock" value={editingProduct.stock} readOnly />
             : <Field name="stock" label="Stock" type="number" min={0} value="0" />}
           <label className="block min-w-[120px] flex-1"><span className={labelClass}>Category</span>
             <select className={`${inputClass} w-full`} name="category" defaultValue={editingProduct?.category ?? ""}>
@@ -1021,7 +1012,7 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
           </label>
           <Field name="serial_number" label="Serial No. (optional)" value={editingProduct?.serial_number ?? ""} />
           <SelectField label="Tax type" value={taxType} onChange={value => setTaxType(value as Product["tax_type"])} options={[{ value: "T", label: "VATable (T)" }, { value: "X", label: "VAT Exempt (X)" }, { value: "Z", label: "Zero-rated (Z)" }]} />
-          <Field name="barcode" label="Barcode" value={editingProduct?.barcode ?? ""} required placeholder="Scan or type barcode" />
+          <Field name="barcode" label="Barcode (scan, type, or generate)" value={editingProduct?.barcode ?? ""} required placeholder="Scan or type barcode" />
           <label className="block min-w-[180px] flex-1"><span className={labelClass}>Photo (optional)</span>
             <input type="file" accept="image/*" className={`${inputClass} w-full`} onChange={event => prepareImage(event.target.files?.[0])} />
           </label>
@@ -1067,7 +1058,7 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
       <Table headings={[
         ...(canManage ? [<input key="select-visible" type="checkbox" className="inventory-checkbox" checked={allVisibleSelected}
           aria-label="Select all shown inventory items" onChange={event => selectVisible(event.target.checked)} />] : []),
-        "Item", "Barcode", "Cost", "Price", "Stock", ...(canManage ? ["Adjust", "Actions"] : []),
+        "Item", "Barcode", "Cost", "Price", "Stock", ...(canManage ? ["Actions"] : []),
       ]} empty="No inventory items">
         {filtered.map(product => <tr key={product.id} className={canManage ? `inventory-row ${selectedIds.has(product.id) ? "inventory-row-selected" : ""}` : ""}
           aria-selected={canManage ? selectedIds.has(product.id) : undefined}
@@ -1093,15 +1084,6 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
           <td>{product.barcode}</td><td>{money(Number(product.cost))}</td><td>{money(Number(product.price))}</td>
           <td className={product.item_type === "product" && product.stock <= lowStockThreshold ? "font-bold text-[#f87171]" : ""}>{product.stock}</td>
           {canManage && <>
-            <td onClick={event => event.stopPropagation()}><form className="flex min-w-[255px] gap-1" onSubmit={event => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const data = new FormData(form);
-              void onAdjust(product.id, Number(data.get("delta")), String(data.get("note") ?? "")).then(saved => {
-                if (saved) form.reset();
-              });
-            }}><input name="delta" type="number" required className={`${inputClass} w-[70px]`} aria-label={`Stock change for ${product.name}`} placeholder="+/-" />
-              <input name="note" className={`${inputClass} w-[100px]`} aria-label={`Stock note for ${product.name}`} placeholder="Note" /><Button type="submit" disabled={busy}>Apply</Button></form></td>
             <td className="whitespace-nowrap" onClick={event => event.stopPropagation()}>
               <Button kind="ghost" className="!px-2 !py-1" disabled={busy} onClick={() => showBarcodeLabels({
                 name: product.name, price: Number(product.price), barcode: product.barcode,
