@@ -149,7 +149,7 @@ export default function POSApp() {
   const [view, setView] = useState<View>("dash");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [restoringSession, setRestoringSession] = useState(true);
 
   const refresh = useCallback(async (client: NonNullable<typeof supabase>, profileId: string) => {
     const [profileResult, productsResult, shiftsResult, salesResult, customersResult, itemsResult, expensesResult, settingsResult] = await Promise.all([
@@ -186,7 +186,7 @@ export default function POSApp() {
     let active = true;
     const timer = window.setTimeout(() => {
       if (!profileId) {
-        setLoading(false);
+        setRestoringSession(false);
         return;
       }
 
@@ -196,7 +196,7 @@ export default function POSApp() {
           setNotice({ kind: "error", text: errorMessage(error) });
         }
       }).finally(() => {
-        if (active) setLoading(false);
+        if (active) setRestoringSession(false);
       });
     }, 0);
 
@@ -215,7 +215,6 @@ export default function POSApp() {
     const form = new FormData(event.currentTarget);
     try {
       setBusy(true);
-      setLoading(true);
       const response = await fetch("/api/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -233,7 +232,6 @@ export default function POSApp() {
     } catch (error) {
       setNotice({ kind: "error", text: errorMessage(error) });
     } finally {
-      setLoading(false);
       setBusy(false);
     }
   }
@@ -346,8 +344,7 @@ export default function POSApp() {
   };
 
   if (configurationError) return <div className="flex min-h-screen items-center justify-center bg-[#0a1120] p-4 text-[#f87171]">{configurationError}</div>;
-  if (loading) return <div className="flex min-h-screen items-center justify-center bg-[#0a1120] text-[#e8edf8]">Connecting to Supabase…</div>;
-  if (!profile) return <Login businessName={businessName} busy={busy} notice={notice} onSubmit={signIn} />;
+  if (!profile) return <Login businessName={businessName} busy={busy} restoringSession={restoringSession} notice={notice} onSubmit={signIn} />;
 
   const activeView: View = profile.role === "cashier"
     ? (cashierViews.includes(view) ? view : "pos")
@@ -380,8 +377,8 @@ export default function POSApp() {
   </div>;
 }
 
-function Login({ businessName, busy, notice, onSubmit }: {
-  businessName: string; busy: boolean; notice: Notice | null; onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+function Login({ businessName, busy, restoringSession, notice, onSubmit }: {
+  businessName: string; busy: boolean; restoringSession: boolean; notice: Notice | null; onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   return <div className="login-layout min-h-screen min-h-[100dvh] bg-[#0a1120] font-[system-ui,Segoe_UI,Arial,sans-serif] text-[#e8edf8]">
@@ -409,7 +406,9 @@ function Login({ businessName, busy, notice, onSubmit }: {
           <input name="password" type={showPassword ? "text" : "password"} className={`${inputClass} min-w-0 flex-1`} autoComplete="current-password" required />
           <button type="button" title="Show / hide password" aria-label="Show or hide password" className={ghostClass} onClick={() => setShowPassword(!showPassword)}>👁</button>
         </span></label>
-        <p className="mb-3 mt-2"><Button type="submit" disabled={busy} className="w-full">{busy ? "Signing in…" : "Log in"}</Button></p>
+        <p className="mb-3 mt-2"><Button type="submit" disabled={busy || restoringSession} className="w-full">
+          {busy ? "Signing in…" : restoringSession ? "Checking saved session…" : "Log in"}
+        </Button></p>
         {notice && <p role="alert" className="text-[#f87171]">{notice.text}</p>}
         <p className="mb-0 mt-3 text-center"><FullScreen /></p>
       </form>
