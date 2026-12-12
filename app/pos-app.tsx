@@ -37,6 +37,10 @@ const tabs: { id: View; label: string }[] = [
   { id: "bak", label: "💾 Backup" },
 ];
 const cashierViews: readonly View[] = ["pos", "shift", "sales", "cli"];
+const inventoryCategories = [
+  "PROCESSORS", "MOTHERBOARDS", "GPU", "RAM/MEMORY", "STORAGE", "PERIPHERALS", "MONITOR", "ACCESSORIES",
+  "LAPTOP", "PRINTER", "CCTV CAMERA", "LAPTOP PARTS", "CABLES", "NETWORKING", "SOFTWARE", "SERVICES", "OTHERS",
+];
 const inputClass = "max-w-full rounded-lg border border-[#23304d] bg-[#0a1120] px-2 py-2 text-sm text-[#e8edf8] outline-none focus:outline-2 focus:outline-[#2dd4bf]";
 const buttonClass = "cursor-pointer rounded-lg border-0 bg-[#0f766e] px-[14px] py-[9px] text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45";
 const ghostClass = "cursor-pointer rounded-lg border border-[#23304d] bg-[#0a1120] px-[14px] py-[9px] text-sm font-semibold text-[#e8edf8] disabled:cursor-not-allowed disabled:opacity-45";
@@ -642,6 +646,9 @@ function Inventory({ products, canManage, busy, onAdd, onAdjust, onDelete }: {
   const [search, setSearch] = useState("");
   const [itemType, setItemType] = useState<"product" | "service">("product");
   const [taxType, setTaxType] = useState("T");
+  const existingCategories = products.map(product => product.category?.trim()).filter((category): category is string =>
+    category !== undefined && category !== "" && !inventoryCategories.includes(category));
+  const categories = [...new Set([...existingCategories, ...inventoryCategories])];
   const filtered = products.filter(product => `${product.name} ${product.barcode} ${product.category ?? ""}`.toLowerCase().includes(search.toLowerCase()));
   async function submitProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -660,14 +667,19 @@ function Inventory({ products, canManage, busy, onAdd, onAdjust, onDelete }: {
       <form onSubmit={event => void submitProduct(event)}>
         <div className="flex flex-wrap items-end gap-2">
           <Field name="name" label="Name" value="" required />
-          <Field name="barcode" label="Barcode" value="" required />
           <Field name="price" label="Price ₱" type="number" min={0} step={0.01} value="" required />
           <Field name="cost" label="Cost ₱" type="number" min={0} step={0.01} value="0" />
           <Field name="stock" label="Stock" type="number" min={0} value="0" />
-          <Field name="category" label="Category" value="" />
-          <Field name="serial_number" label="Serial No." value="" />
-          <SelectField label="Item type" value={itemType} onChange={value => setItemType(value as "product" | "service")} options={[{ value: "product", label: "Product" }, { value: "service", label: "Service" }]} />
+          <label className="block min-w-[120px] flex-1"><span className={labelClass}>Category</span>
+            <select className={`${inputClass} w-full`} name="category" defaultValue="">
+              <option value="">— Select category —</option>
+              {categories.map(category => <option key={category} value={category}>{category}</option>)}
+            </select>
+          </label>
+          <Field name="serial_number" label="Serial No. (optional)" value="" />
           <SelectField label="Tax type" value={taxType} onChange={setTaxType} options={[{ value: "T", label: "VATable (T)" }, { value: "X", label: "VAT Exempt (X)" }, { value: "Z", label: "Zero-rated (Z)" }]} />
+          <Field name="barcode" label="Barcode" value="" required placeholder="Scan or type barcode" />
+          <SelectField label="Item type" value={itemType} onChange={value => setItemType(value as "product" | "service")} options={[{ value: "product", label: "Product" }, { value: "service", label: "Service" }]} />
         </div>
         <p className="my-3"><Button type="submit" disabled={busy}>Save item</Button></p>
       </form>
