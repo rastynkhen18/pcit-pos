@@ -70,11 +70,12 @@ function SelectField({ label, value, onChange, options }: {
   </label>;
 }
 
-function Button({ children, onClick, kind = "primary", disabled = false, type = "button" }: {
+function Button({ children, onClick, kind = "primary", disabled = false, type = "button", className = "" }: {
   children: ReactNode; onClick?: () => void; kind?: "primary" | "ghost" | "danger"; disabled?: boolean; type?: "button" | "submit";
+  className?: string;
 }) {
   return <button type={type} onClick={onClick} disabled={disabled}
-    className={`${kind === "ghost" ? ghostClass : buttonClass} ${kind === "danger" ? "!bg-[#b42318]" : ""}`}>{children}</button>;
+    className={`${kind === "ghost" ? ghostClass : buttonClass} ${kind === "danger" ? "!bg-[#b42318]" : ""} ${className}`}>{children}</button>;
 }
 
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -357,21 +358,34 @@ function Login({ businessName, busy, notice, onSubmit }: {
   businessName: string; busy: boolean; notice: Notice | null; onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const [showPassword, setShowPassword] = useState(false);
-  return <div className="grid min-h-screen grid-cols-2 bg-[#0a1120] text-[#e8edf8] max-[800px]:grid-cols-1">
+  return <div className="login-layout min-h-screen min-h-[100dvh] bg-[#0a1120] font-[system-ui,Segoe_UI,Arial,sans-serif] text-[#e8edf8]">
     <div className="flex flex-col items-center justify-center bg-[linear-gradient(160deg,#0c2b2e,#0f766e)] p-6 text-center text-white max-[800px]:hidden">
-      <h1 className="mb-1 mt-[10px] text-[2em] font-bold">{businessName}</h1><div>Retail Point of Sale</div>
+      <svg viewBox="0 0 240 180" className="mb-2 w-[180px] max-w-full" role="img" aria-label="Point of sale terminal">
+        <rect x="30" y="100" width="180" height="60" rx="8" fill="#fff" opacity=".95" />
+        <rect x="50" y="40" width="100" height="70" rx="8" fill="#0b2a5b" stroke="#fff" strokeWidth="4" />
+        <rect x="60" y="50" width="80" height="40" rx="4" fill="#60a5fa" />
+        <path d="M68 80l16-14 14 10 22-20 12 8" stroke="#fff" strokeWidth="4" fill="none" />
+        <rect x="150" y="70" width="50" height="40" rx="6" fill="#fff" />
+        <rect x="156" y="76" width="38" height="12" rx="2" fill="#15803d" />
+        <g fill="#0b2a5b">
+          <circle cx="162" cy="98" r="3" /><circle cx="172" cy="98" r="3" />
+          <circle cx="182" cy="98" r="3" /><circle cx="192" cy="98" r="3" />
+        </g>
+        <rect x="60" y="125" width="120" height="8" rx="4" fill="#0b2a5b" opacity=".2" />
+      </svg>
+      <h1 className="mb-1 mt-2 text-[22px] font-bold">{businessName}</h1><div className="text-sm">Retail Point of Sale</div>
     </div>
-    <div className="flex items-center justify-center p-4">
-      <form onSubmit={onSubmit} className={`${panelClass} my-[8vh] w-full max-w-[360px] max-[800px]:my-[3vh]`}>
-        <div className="text-center"><h2 className="mb-2 text-[17px] font-bold">{businessName}</h2><small>Point of Sale — please log in</small></div>
-        <Field name="username" label="Username" value="" required autoComplete="username" />
+    <div className="flex min-w-0 items-center justify-center p-4 sm:p-6">
+      <form onSubmit={onSubmit} className="w-full max-w-[320px] rounded-xl border border-[#23304d] bg-[#111b31] p-4 shadow-[0_16px_48px_rgba(0,0,0,0.2)]">
+        <div className="mb-3 text-center"><h2 className="mb-1 text-[17px] font-bold">{businessName}</h2><small className="text-[#c5cee0]">Point of Sale — please log in</small></div>
+        <Field name="username" label="Username" value="" required autoComplete="username" placeholder="Enter your username" />
         <label className="mt-2 block"><span className={labelClass}>Password</span><span className="flex gap-1.5">
           <input name="password" type={showPassword ? "text" : "password"} className={`${inputClass} min-w-0 flex-1`} autoComplete="current-password" required />
           <button type="button" title="Show / hide password" aria-label="Show or hide password" className={ghostClass} onClick={() => setShowPassword(!showPassword)}>👁</button>
         </span></label>
-        <p className="my-3"><Button type="submit" disabled={busy}>{busy ? "Signing in…" : "Log in"}</Button></p>
+        <p className="mb-3 mt-2"><Button type="submit" disabled={busy} className="w-full">{busy ? "Signing in…" : "Log in"}</Button></p>
         {notice && <p role="alert" className="text-[#f87171]">{notice.text}</p>}
-        <p className="text-center"><FullScreen /></p>
+        <p className="mb-0 mt-3 text-center"><FullScreen /></p>
       </form>
     </div>
   </div>;

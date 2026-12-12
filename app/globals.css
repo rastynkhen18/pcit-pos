@@ -1076,3 +1076,14 @@ body {
                 grid-template-columns: repeat(2, 1fr)
             }
         }
+
+        .login-layout {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr))
+        }
+
+        @media(max-width:800px) {
+            .login-layout {
+                grid-template-columns: 1fr
+            }
+        }
