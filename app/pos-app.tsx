@@ -501,9 +501,9 @@ function POS({ products, shift, settings, busy, onCharge }: {
     setDiscountInput("0");
   }
 
-  return <div className="grid grid-cols-[1fr_380px] gap-3 max-[900px]:grid-cols-1">
+  return <div className="pos-layout">
     <div><input className={`${inputClass} mb-[10px] w-full !p-3 !text-lg`} placeholder="Scan barcode or search item…" aria-label="Scan barcode or search item" value={search} onChange={event => setSearch(event.target.value)} />
-      {items.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">{items.map(product =>
+      {items.length ? <div className="pos-product-grid">{items.map(product =>
         <button key={product.id} type="button" onClick={() => addToCart(product)} disabled={product.item_type === "product" && product.stock < 1}
           className="rounded-xl border border-[#23304d] bg-[#111b31] p-3 text-left disabled:opacity-50">
           <b className="block">{product.name}</b><small>{product.barcode} · {product.stock} in stock</small><strong className="mt-1 block text-[#2dd4bf]">{money(Number(product.price))}</strong>
@@ -536,14 +536,14 @@ function POS({ products, shift, settings, busy, onCharge }: {
         <div className="flex justify-between"><span>VAT included (VATable items)</span><b>{money(vatIncluded)}</b></div>
       </div>
       <div className="text-right text-[26px] font-extrabold text-[#2dd4bf]">{money(total)}</div>
-      <span className={labelClass}>Payment method</span><div className="grid grid-cols-2 gap-1.5">
+      <span className={labelClass}>Payment method</span><div className="pos-payment-grid">
         {(["Cash", "GCash", "Bank Transfer", "Credit"] as Payment[]).map(method => <button key={method} type="button" onClick={() => setPayment(method)}
           className={`${payment === method ? "bg-[#2dd4bf] text-[#04211f]" : "bg-[#0a1120] text-[#e8edf8]"} rounded-lg border border-[#23304d] px-2 py-2 font-semibold`}>{method}</button>)}
       </div>
       {payment === "Cash" || payment === "Credit"
         ? <label className="block"><span className={labelClass}>{payment === "Cash" ? "Cash received" : "Amount paid (optional)"}</span><input type="number" min="0" step="0.01" value={cash} onChange={event => setCash(event.target.value)} className={`${inputClass} w-full`} /></label>
         : <Field label="Reference no." value={reference} onChange={setReference} />}
-      {payment === "Cash" && <><div className="my-1.5 grid grid-cols-5 gap-1.5 max-[600px]:grid-cols-2">{[0, 100, 200, 500, 1000].map(amount =>
+      {payment === "Cash" && <><div className="pos-cash-amounts">{[0, 100, 200, 500, 1000].map(amount =>
         <Button key={amount} kind="ghost" onClick={() => setCash(amount ? String((Number(cash) || 0) + amount) : String(total))}>{amount ? `+${amount}` : "Exact"}</Button>)}</div><p>Change: <b>{money(change)}</b></p></>}
       <div className="mt-2 flex gap-2"><Button kind="ghost" onClick={() => setCart([])}>Clear</Button><Button disabled={busy || !shift || !cart.length} onClick={() => void charge()}>{busy ? "Saving…" : "CHARGE"}</Button></div>
     </Panel>

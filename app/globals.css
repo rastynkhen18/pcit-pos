@@ -256,6 +256,37 @@ body {
             gap: 12px
         }
 
+        .pos-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 380px;
+            gap: 12px
+        }
+
+        .pos-product-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 8px
+        }
+
+        .pos-payment-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px
+        }
+
+        .pos-cash-amounts {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 6px;
+            margin: 6px 0
+        }
+
+        @media(max-width:900px) {
+            .pos-layout {
+                grid-template-columns: minmax(0, 1fr)
+            }
+        }
+
         @media(max-width:900px) {
             .pos {
                 grid-template-columns: 1fr
@@ -1030,6 +1061,10 @@ body {
         }
 
         @media(max-width:600px) {
+            .pos-cash-amounts {
+                grid-template-columns: repeat(2, minmax(0, 1fr))
+            }
+
             .kp {
                 grid-template-columns: repeat(2, 1fr)
             }
