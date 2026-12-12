@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import Image from "next/image";
 import { normalizeUsername } from "@/lib/auth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
@@ -11,7 +12,7 @@ type Profile = { id: string; username: string; full_name: string; role: Role };
 type Product = {
   id: string; name: string; barcode: string; category: string | null; serial_number: string | null;
   item_type: "product" | "service"; price: number; cost: number; stock: number; tax_type: "T" | "X" | "Z";
-  is_active: boolean;
+  image_path: string | null; is_active: boolean;
 };
 type Shift = { id: string; cashier_id: string; opened_at: string; opening_cash: number; closed_at: string | null; counted_cash: number | null };
 type Sale = {
@@ -20,7 +21,10 @@ type Sale = {
   payment_reference: string | null; amount_paid: number; change_amount: number;
 };
 type Customer = { id: string; full_name: string | null; address: string | null; contact: string | null; tin: string | null; business_style: string | null };
-type SaleItem = { sale_id: string; product_name: string; quantity: number; unit_cost: number };
+type SaleItem = {
+  sale_id: string; product_name: string; quantity: number; unit_price: number; unit_cost: number;
+  serial_number: string | null; tax_type: "T" | "X" | "Z"; line_total: number;
+};
 type Expense = { id: string; category: string; description: string; amount: number; incurred_at: string; created_by: string | null };
 type Settings = {
   id: number; business_name: string; address: string | null; contact: string | null; tin: string | null; vat_tin: string | null;
@@ -49,6 +53,7 @@ const labelClass = "mb-0.5 mt-1.5 block text-xs text-[#93a1bd]";
 const tableClass = "w-full border-collapse text-left max-[800px]:text-[12.5px] [&_td]:border-b [&_td]:border-[#23304d] [&_td]:px-2 [&_td]:py-1.5 [&_th]:border-b [&_th]:border-[#23304d] [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-xs [&_th]:text-[#93a1bd]";
 const money = (value: number) => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(value || 0);
 const dateTime = (value: string) => new Date(value).toLocaleString();
+const localDateKey = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Something went wrong.";
 
 function Field({ name, label, value, onChange, type = "text", placeholder, min, max, step, required, readOnly, autoComplete }: {
@@ -138,7 +143,7 @@ export default function POSApp() {
       client.from("shifts").select("*").order("opened_at", { ascending: false }).limit(500),
       client.from("sales").select("*").order("sold_at", { ascending: false }).limit(1000),
       client.from("customers").select("*").order("created_at", { ascending: false }).limit(1000),
-      client.from("sale_items").select("sale_id, product_name, quantity, unit_cost").limit(5000),
+      client.from("sale_items").select("sale_id, product_name, quantity, unit_price, unit_cost, serial_number, tax_type, line_total").limit(5000),
       client.from("expenses").select("*").order("incurred_at", { ascending: false }).limit(1000),
       client.from("company_settings").select("*").eq("id", 1).maybeSingle(),
     ]);
@@ -257,7 +262,7 @@ export default function POSApp() {
         if (error) throw error;
         await reload();
       }, "Expense recorded.")} />,
-    pos: <POS products={products} shift={currentShift} settings={settings} busy={busy} onCharge={sale =>
+    pos:     <POS products={products} shift={currentShift} settings={settings} busy={busy} onCharge={sale =>
       runAction(async () => {
         if (!supabase || !profile || !currentShift) throw new Error("Open a shift before charging a sale.");
         const { error } = await supabase.rpc("process_pos_sale", {
@@ -288,7 +293,7 @@ export default function POSApp() {
         if (error) throw error;
         await reload();
       }, "Shift closed.").then(() => undefined)} />,
-    sales: <Sales sales={sales} profiles={profile ? [profile] : []} saleItems={saleItems} />,
+    sales: <Sales sales={sales} profiles={profile ? [profile] : []} saleItems={saleItems} settings={settings} />,
     cli: <Clients sales={sales} customers={customers} saleItems={saleItems} />,
     inv: <Inventory products={products} lowStockThreshold={settings.low_stock_threshold} canManage={profile?.role === "admin"} busy={busy}
       onAdd={product => runAction(async () => {
@@ -297,6 +302,12 @@ export default function POSApp() {
         if (error) throw error;
         await reload();
       }, "Product saved.")}
+      onUpdate={(productId, product) => runAction(async () => {
+        if (!supabase) throw new Error("Sign in first.");
+        const { error } = await supabase.from("products").update(product).eq("id", productId);
+        if (error) throw error;
+        await reload();
+      }, "Product updated.")}
       onAdjust={(productId, delta, note) => runAction(async () => {
         if (!supabase || !profile) throw new Error("Sign in first.");
         const { error } = await supabase.rpc("adjust_product_stock", {
@@ -400,6 +411,9 @@ function Dashboard({ profile, products, sales, expenses, settings, onAddExpense 
   onAddExpense: (expense: { category: string; description: string; amount: number; incurred_at: string }) => Promise<boolean>;
 }) {
   const [search, setSearch] = useState("");
+  const [transactionType, setTransactionType] = useState<"all" | "sale" | "expense">("all");
+  const [transactionFrom, setTransactionFrom] = useState("");
+  const [transactionTo, setTransactionTo] = useState("");
   const today = new Date().toISOString().slice(0, 10);
   const todaySales = sales.filter(sale => sale.sold_at.slice(0, 10) === today);
   const todayExpenses = expenses.filter(expense => expense.incurred_at.slice(0, 10) === today);
@@ -415,6 +429,22 @@ function Dashboard({ profile, products, sales, expenses, settings, onAddExpense 
     return { label: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }), total };
   });
   const chartMax = Math.max(1, ...lastSevenDays.map(day => day.total));
+  const transactions = [
+    ...sales.map(sale => ({
+      id: sale.id, date: sale.sold_at, type: "sale" as const, reference: sale.receipt_number,
+      detail: `${sale.payment_method}${sale.customer_snapshot?.full_name ? ` · ${sale.customer_snapshot.full_name}` : ""}`,
+      amount: Number(sale.total),
+    })),
+    ...expenses.map(expense => ({
+      id: expense.id, date: expense.incurred_at, type: "expense" as const, reference: expense.id,
+      detail: `${expense.category}: ${expense.description}`, amount: -Number(expense.amount),
+    })),
+  ].filter(transaction => (transactionType === "all" || transaction.type === transactionType)
+    && (!transactionFrom || transaction.date.slice(0, 10) >= transactionFrom)
+    && (!transactionTo || transaction.date.slice(0, 10) <= transactionTo))
+    .sort((first, second) => new Date(second.date).getTime() - new Date(first.date).getTime());
+  const moneyIn = transactions.reduce((sum, transaction) => sum + Math.max(0, transaction.amount), 0);
+  const moneyOut = -transactions.reduce((sum, transaction) => sum + Math.min(0, transaction.amount), 0);
 
   async function addExpense(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -463,6 +493,25 @@ function Dashboard({ profile, products, sales, expenses, settings, onAddExpense 
         {expenses.filter(expense => `${expense.category} ${expense.description}`.toLowerCase().includes(search.toLowerCase())).slice(0, 12).map(expense =>
           <tr key={expense.id}><td>{dateTime(expense.incurred_at)}</td><td>{expense.category}</td><td>{expense.description}</td><td>{money(Number(expense.amount))}</td></tr>)}
       </Table>
+    </Panel>
+    <Panel><h2 className="mb-2 text-[17px] font-bold">🧾 Transaction history</h2>
+      <div className="mb-2 flex flex-wrap items-end gap-2">
+        <SelectField label="Type" value={transactionType} onChange={value => setTransactionType(value as typeof transactionType)} options={[
+          { value: "all", label: "All transactions" }, { value: "sale", label: "Sales" }, { value: "expense", label: "Expenses" },
+        ]} />
+        <Field label="From" type="date" value={transactionFrom} onChange={setTransactionFrom} />
+        <Field label="To" type="date" value={transactionTo} onChange={setTransactionTo} />
+        <Button kind="ghost" onClick={() => { setTransactionType("all"); setTransactionFrom(""); setTransactionTo(""); }}>Reset</Button>
+      </div>
+      <Stats items={[["Money in", moneyIn ? money(moneyIn) : money(0)], ["Money out", money(moneyOut)], ["Net", money(moneyIn - moneyOut)], ["Records", String(transactions.length)]]} />
+      <Table headings={["Date & time", "Type", "Reference", "Details", "Amount"]} empty="No transactions in this period">
+        {transactions.slice(0, 100).map(transaction => <tr key={`${transaction.type}-${transaction.id}`}>
+          <td>{dateTime(transaction.date)}</td><td>{transaction.type === "sale" ? "🟢 Sale" : "🔴 Expense"}</td>
+          <td>{transaction.reference}</td><td>{transaction.detail}</td>
+          <td className={transaction.amount < 0 ? "text-[#f87171]" : "text-[#22c55e]"}>{transaction.amount < 0 ? "-" : ""}{money(Math.abs(transaction.amount))}</td>
+        </tr>)}
+      </Table>
+      {transactions.length > 100 && <p className="mb-0 mt-2 text-xs text-[#93a1bd]">Showing the latest 100 of {transactions.length} records.</p>}
     </Panel>
     <span className="sr-only">Signed in as {profile?.full_name}</span>
   </>;
@@ -541,7 +590,7 @@ function POS({ products, shift, settings, busy, onCharge }: {
           className="pos-product-card disabled:opacity-50">
           <span aria-hidden="true" className="pos-product-image" style={{
             background: `linear-gradient(135deg, hsl(${hue} 70% 92%), hsl(${hue} 60% 78%))`,
-          }}>📦</span>
+          }}>{product.image_path ? <Image src={product.image_path} alt="" width={100} height={64} unoptimized className="h-full w-full rounded-md object-cover" /> : "📦"}</span>
           <b>{product.name}</b><strong>{money(Number(product.price))}</strong><small>Stock: {product.stock}</small>
         </button>;
       })}</div> : <p>No active products found.</p>}
@@ -622,19 +671,87 @@ function Shift({ profile, shifts, sales, currentShift, busy, onOpen, onClose }: 
   </>;
 }
 
-function Sales({ sales, profiles, saleItems }: { sales: Sale[]; profiles: Profile[]; saleItems: SaleItem[] }) {
+function Sales({ sales, profiles, saleItems, settings }: {
+  sales: Sale[]; profiles: Profile[]; saleItems: SaleItem[]; settings: Settings;
+}) {
   const [search, setSearch] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [method, setMethod] = useState("");
+  const [printSelection, setPrintSelection] = useState<{ sale: Sale; format: "receipt" | "letter" } | null>(null);
   const filtered = sales.filter(sale => `${sale.receipt_number} ${sale.payment_method} ${sale.customer_snapshot?.full_name ?? ""}`
-    .toLowerCase().includes(search.toLowerCase()));
-  return <Panel><h2 className="mb-2 text-[17px] font-bold">Sales history (latest {sales.length})</h2>
-    <input className={`${inputClass} mb-2 w-full`} value={search} onChange={event => setSearch(event.target.value)} placeholder="Search receipt, client, or payment…" />
-    <Table headings={["Receipt", "Date", "Cashier", "Method", "Items", "Total"]} empty="No sales yet">
-      {filtered.map(sale => <tr key={sale.id}><td>{sale.receipt_number}</td><td>{dateTime(sale.sold_at)}</td>
-        <td>{profiles.find(item => item.id === sale.cashier_id)?.full_name ?? "Staff"}</td><td>{sale.payment_method}</td>
-        <td>{saleItems.filter(item => item.sale_id === sale.id).map(item => `${item.product_name} ×${item.quantity}`).join(", ") || "—"}</td>
-        <td>{money(Number(sale.total))}</td></tr>)}
-    </Table>
-  </Panel>;
+    .toLowerCase().includes(search.toLowerCase()))
+    .filter(sale => (!from || sale.sold_at.slice(0, 10) >= from) && (!to || sale.sold_at.slice(0, 10) <= to))
+    .filter(sale => !method || sale.payment_method === method);
+  const receiptItems = printSelection ? saleItems.filter(item => item.sale_id === printSelection.sale.id) : [];
+  const receiptSettings = printSelection?.format === "letter"
+    ? "@page { size: letter portrait; margin: 12.7mm; }"
+    : `@page { size: ${settings.paper_size === "58" ? "58mm" : "80mm"} auto; margin: 2mm; }`;
+  return <>
+    <Panel><h2 className="mb-2 text-[17px] font-bold">Sales history (latest {sales.length})</h2>
+      <div className="mb-2 flex flex-wrap items-end gap-2">
+        <Field label="Search" value={search} onChange={setSearch} placeholder="Receipt, client, or payment…" />
+        <Field label="From" type="date" value={from} onChange={setFrom} />
+        <Field label="To" type="date" value={to} onChange={setTo} />
+        <SelectField label="Payment method" value={method} onChange={setMethod} options={[
+          { value: "", label: "All methods" }, ...(["Cash", "GCash", "Bank Transfer", "Credit"] as Payment[]).map(value => ({ value, label: value })),
+        ]} />
+        <Button kind="ghost" onClick={() => { setSearch(""); setFrom(""); setTo(""); setMethod(""); }}>Reset</Button>
+      </div>
+      <p className="mb-2 text-xs text-[#93a1bd]">Showing {filtered.length} of {sales.length} sales.</p>
+      <Table headings={["Receipt", "Date", "Cashier", "Method", "Items", "Total", ""]} empty="No sales found">
+        {filtered.map(sale => <tr key={sale.id}><td>{sale.receipt_number}</td><td>{dateTime(sale.sold_at)}</td>
+          <td>{profiles.find(item => item.id === sale.cashier_id)?.full_name ?? "Staff"}</td><td>{sale.payment_method}</td>
+          <td>{saleItems.filter(item => item.sale_id === sale.id).map(item => `${item.product_name} ×${item.quantity}`).join(", ") || "—"}</td>
+          <td>{money(Number(sale.total))}</td><td className="whitespace-nowrap">
+            <Button kind="ghost" className="!px-2 !py-1" onClick={() => setPrintSelection({ sale, format: "receipt" })}>Receipt</Button>{" "}
+            <Button kind="ghost" className="!px-2 !py-1" onClick={() => setPrintSelection({ sale, format: "letter" })}>Letter</Button>
+          </td></tr>)}
+      </Table>
+    </Panel>
+    {printSelection && <div className="receipt-backdrop" role="presentation" onClick={event => {
+      if (event.target === event.currentTarget) setPrintSelection(null);
+    }}>
+      <div className={`receipt-print ${printSelection.format === "letter" ? "receipt-letter" : "receipt-thermal"}`}>
+        <style>{`@media print { ${receiptSettings} }`}</style>
+        <h2 className="text-center text-base font-bold">{settings.business_name}</h2>
+        {settings.address && <p className="text-center">{settings.address}</p>}
+        {settings.contact && <p className="text-center">{settings.contact}</p>}
+        {settings.vat_tin && <p className="text-center">VAT REG TIN: {settings.vat_tin}</p>}
+        {settings.show_tin && settings.tin && <p className="text-center">TIN / BIR Reg. No.: {settings.tin}</p>}
+        {settings.min_number && <p className="text-center">MIN: {settings.min_number}</p>}
+        {settings.serial_number && <p className="text-center">SN: {settings.serial_number}</p>}
+        <hr className="my-2 border-dashed border-black" />
+        <p>Receipt: {printSelection.sale.receipt_number}<br />{dateTime(printSelection.sale.sold_at)}
+          <br />Cashier: {profiles.find(item => item.id === printSelection.sale.cashier_id)?.full_name ?? "Staff"}</p>
+        {Object.entries(printSelection.sale.customer_snapshot ?? {}).filter(([, value]) => value).map(([key, value]) =>
+          <p key={key}>{key.replaceAll("_", " ")}: {value}</p>)}
+        <table className="w-full border-collapse text-left text-xs">
+          <thead><tr><th className="border-b border-black py-1">Item</th><th className="border-b border-black py-1 text-right">Qty</th>
+            <th className="border-b border-black py-1 text-right">Price</th><th className="border-b border-black py-1 text-right">Amount</th></tr></thead>
+          <tbody>{receiptItems.map((item, index) => <tr key={`${item.sale_id}-${index}`}>
+            <td className="border-b border-black py-1">{item.product_name}{item.serial_number && <><br />SN: {item.serial_number}</>}</td>
+            <td className="border-b border-black py-1 text-right">{item.quantity}</td>
+            <td className="border-b border-black py-1 text-right">{money(Number(item.unit_price))}</td>
+            <td className="border-b border-black py-1 text-right">{money(Number(item.line_total))}</td>
+          </tr>)}</tbody>
+        </table>
+        <div className="receipt-totals">
+          <p>Subtotal <b>{money(Number(printSelection.sale.subtotal))}</b></p>
+          <p>Discount <b>-{money(Number(printSelection.sale.discount_amount))}</b></p>
+          <p className="text-base">AMOUNT DUE <b>{money(Number(printSelection.sale.total))}</b></p>
+          <p>{printSelection.sale.payment_method}{printSelection.sale.payment_reference ? ` (${printSelection.sale.payment_reference})` : ""}
+            <b>{money(Number(printSelection.sale.amount_paid))}</b></p>
+          {printSelection.sale.payment_method === "Cash" && <p>Change <b>{money(Number(printSelection.sale.change_amount))}</b></p>}
+        </div>
+        {settings.receipt_footer && <p className="mt-4 whitespace-pre-line text-center">{settings.receipt_footer}</p>}
+        <div className="receipt-actions">
+          <Button kind="ghost" onClick={() => setPrintSelection(null)}>Close</Button>{" "}
+          <Button onClick={() => window.print()}>🖨️ Print {printSelection.format === "letter" ? "letter" : "receipt"}</Button>
+        </div>
+      </div>
+    </div>}
+  </>;
 }
 
 function Clients({ sales, customers, saleItems }: { sales: Sale[]; customers: Customer[]; saleItems: SaleItem[] }) {
@@ -642,31 +759,49 @@ function Clients({ sales, customers, saleItems }: { sales: Sale[]; customers: Cu
   const [period, setPeriod] = useState<"all" | "week" | "month" | "year">("all");
   const [namedOnly, setNamedOnly] = useState(false);
   const now = new Date();
-  const periodStart = period === "week"
-    ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)).toISOString().slice(0, 10)
-    : period === "month"
-      ? new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-      : period === "year"
-        ? new Date(now.getFullYear(), 0, 1).toISOString().slice(0, 10)
-        : "";
+  const periodStart = period === "week" ? localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)))
+    : period === "month" ? localDateKey(new Date(now.getFullYear(), now.getMonth(), 1))
+      : period === "year" ? localDateKey(new Date(now.getFullYear(), 0, 1)) : "";
+  const periodEnd = period === "week" ? localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (6 - ((now.getDay() + 6) % 7))))
+    : period === "month" ? localDateKey(new Date(now.getFullYear(), now.getMonth() + 1, 0))
+      : period === "year" ? localDateKey(new Date(now.getFullYear(), 11, 31)) : "";
   const clients = sales.map(sale => {
     const customer = customers.find(item => item.id === sale.customer_id);
     const snapshot = sale.customer_snapshot ?? {};
     return { sale, name: customer?.full_name ?? snapshot.full_name ?? "", address: customer?.address ?? snapshot.address ?? "",
       contact: customer?.contact ?? snapshot.contact ?? "", items: saleItems.filter(item => item.sale_id === sale.id).map(item => item.product_name).join(", ") };
-  }).filter(item => (!periodStart || item.sale.sold_at.slice(0, 10) >= periodStart))
+  }).filter(item => (!periodStart || item.sale.sold_at.slice(0, 10) >= periodStart)
+    && (!periodEnd || item.sale.sold_at.slice(0, 10) <= periodEnd))
     .filter(item => !namedOnly || Boolean(item.name.trim()))
     .filter(item => `${item.name} ${item.address} ${item.contact} ${item.sale.receipt_number} ${item.items}`.toLowerCase().includes(search.toLowerCase()));
-  return <Panel><h2 className="mb-2 text-[17px] font-bold">👤 Client Information</h2>
+  function exportCsv() {
+    const quote = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const rows = [
+      ["Date", "Receipt", "Client", "Address", "Contact", "Items", "Payment", "Total"],
+      ...clients.map(({ sale, name, address, contact, items }) => [
+        dateTime(sale.sold_at), sale.receipt_number, name || "Walk-in", address, contact, items,
+        sale.payment_method, String(Number(sale.total)),
+      ]),
+    ];
+    const blob = new Blob(["\uFEFF", rows.map(row => row.map(quote).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `client-information-${localDateKey(new Date())}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+  return <Panel className="report-print"><h2 className="mb-2 text-[17px] font-bold">👤 Client Information</h2>
     <p className="mt-0">Client details are saved with each sale as a receipt snapshot.</p>
-    <div className="mb-2 flex flex-wrap items-center gap-2">
+    <div className="print-hide mb-2 flex flex-wrap items-center gap-2">
       {(["all", "week", "month", "year"] as const).map(option => <Button key={option} kind={period === option ? "primary" : "ghost"}
         onClick={() => setPeriod(option)} className="!px-3 !py-1.5">{option === "all" ? "All" : option[0].toUpperCase() + option.slice(1)}</Button>)}
       <label className="flex items-center gap-2 text-xs text-[#93a1bd]"><input type="checkbox" checked={namedOnly} onChange={event => setNamedOnly(event.target.checked)} /> Named clients only</label>
       <span className="flex-1" />
+      <Button kind="ghost" onClick={exportCsv}>⬇ Export CSV</Button>
       <Button kind="ghost" onClick={() => window.print()}>🖨️ Print</Button>
     </div>
-    <input className={`${inputClass} mb-2 w-full`} value={search} onChange={event => setSearch(event.target.value)} placeholder="Search name, invoice, address, contact, or item…" />
+    <input className={`print-hide ${inputClass} mb-2 w-full`} value={search} onChange={event => setSearch(event.target.value)} placeholder="Search name, invoice, address, contact, or item…" />
     <div className="mb-2">Records: <b>{clients.length}</b> · Sales total: <b>{money(clients.reduce((sum, item) => sum + Number(item.sale.total), 0))}</b></div>
     <Table headings={["Date", "Invoice", "Client", "Address", "Contact", "Items", "Payment", "Total"]} empty="No client sales found">
       {clients.map(({ sale, name, address, contact, items }) => <tr key={sale.id}><td>{dateTime(sale.sold_at)}</td><td>{sale.receipt_number}</td>
@@ -675,50 +810,85 @@ function Clients({ sales, customers, saleItems }: { sales: Sale[]; customers: Cu
   </Panel>;
 }
 
-function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onAdjust, onDelete }: {
+function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpdate, onAdjust, onDelete }: {
   products: Product[]; lowStockThreshold: number; canManage: boolean; busy: boolean;
   onAdd: (product: Omit<Product, "id" | "is_active">) => Promise<boolean>;
+  onUpdate: (id: string, product: Omit<Product, "id" | "is_active" | "stock">) => Promise<boolean>;
   onAdjust: (id: string, delta: number, note: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>;
 }) {
   const [search, setSearch] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
   const [itemType, setItemType] = useState<"product" | "service">("product");
-  const [taxType, setTaxType] = useState("T");
+  const [taxType, setTaxType] = useState<Product["tax_type"]>("T");
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const existingCategories = products.map(product => product.category?.trim()).filter((category): category is string =>
     category !== undefined && category !== "" && !inventoryCategories.includes(category));
   const categories = [...new Set([...existingCategories, ...inventoryCategories])];
-  const filtered = products.filter(product => `${product.name} ${product.barcode} ${product.category ?? ""}`.toLowerCase().includes(search.toLowerCase()));
+  const filtered = products.filter(product => (!selectedCategory || product.category === selectedCategory)
+    && `${product.name} ${product.barcode} ${product.category ?? ""}`.toLowerCase().includes(search.toLowerCase()));
   async function submitProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
-    const saved = await onAdd({
+    const values = {
       name: String(data.get("name")).trim(), barcode: String(data.get("barcode")).trim(),
       category: String(data.get("category") ?? "").trim() || null, serial_number: String(data.get("serial_number") ?? "").trim() || null,
-      item_type: itemType, price: Number(data.get("price")), cost: Number(data.get("cost")), stock: Number(data.get("stock")),
-      tax_type: taxType as Product["tax_type"],
-    });
-    if (saved) form.reset();
+      item_type: itemType, price: Number(data.get("price")), cost: Number(data.get("cost")),
+      tax_type: taxType, image_path: String(data.get("image_path") ?? "").trim() || null,
+    };
+    const saved = editingProduct
+      ? await onUpdate(editingProduct.id, values)
+      : await onAdd({ ...values, stock: Number(data.get("stock")) });
+    if (saved) {
+      form.reset();
+      setEditingProduct(null);
+      setItemType("product");
+      setTaxType("T");
+    }
+  }
+  function generateBarcode() {
+    let barcode = "";
+    do {
+      const random = new Uint32Array(1);
+      crypto.getRandomValues(random);
+      barcode = `PCT${Date.now()}${String(random[0] % 100000).padStart(5, "0")}`;
+    } while (products.some(product => product.barcode === barcode && product.id !== editingProduct?.id));
+    const barcodeInput = document.querySelector<HTMLInputElement>("[name='barcode']");
+    if (barcodeInput) {
+      barcodeInput.value = barcode;
+      barcodeInput.focus();
+    }
   }
   return <>
-    {canManage && <Panel><h2 className="mb-2 text-[17px] font-bold">Add item</h2>
-      <form onSubmit={event => void submitProduct(event)}>
+    {canManage && <Panel><h2 className="mb-2 text-[17px] font-bold">{editingProduct ? "Edit item" : "Add item"}</h2>
+      <form key={editingProduct?.id ?? "new"} onSubmit={event => void submitProduct(event)}>
         <div className="flex flex-wrap items-end gap-2">
-          <Field name="name" label="Name" value="" required />
-          <Field name="price" label="Price ₱" type="number" min={0} step={0.01} value="" required />
-          <Field name="cost" label="Cost ₱" type="number" min={0} step={0.01} value="0" />
-          <Field name="stock" label="Stock" type="number" min={0} value="0" />
+          <Field name="name" label="Name" value={editingProduct?.name ?? ""} required />
+          <Field name="price" label="Price ₱" type="number" min={0} step={0.01} value={editingProduct?.price ?? ""} required />
+          <Field name="cost" label="Cost ₱" type="number" min={0} step={0.01} value={editingProduct?.cost ?? "0"} />
+          {editingProduct
+            ? <Field label="Stock (use adjustment below)" value={editingProduct.stock} readOnly />
+            : <Field name="stock" label="Stock" type="number" min={0} value="0" />}
           <label className="block min-w-[120px] flex-1"><span className={labelClass}>Category</span>
-            <select className={`${inputClass} w-full`} name="category" defaultValue="">
+            <select className={`${inputClass} w-full`} name="category" defaultValue={editingProduct?.category ?? ""}>
               <option value="">— Select category —</option>
               {categories.map(category => <option key={category} value={category}>{category}</option>)}
             </select>
           </label>
-          <Field name="serial_number" label="Serial No. (optional)" value="" />
-          <SelectField label="Tax type" value={taxType} onChange={setTaxType} options={[{ value: "T", label: "VATable (T)" }, { value: "X", label: "VAT Exempt (X)" }, { value: "Z", label: "Zero-rated (Z)" }]} />
-          <Field name="barcode" label="Barcode" value="" required placeholder="Scan or type barcode" />
+          <Field name="serial_number" label="Serial No. (optional)" value={editingProduct?.serial_number ?? ""} />
+          <SelectField label="Tax type" value={taxType} onChange={value => setTaxType(value as Product["tax_type"])} options={[{ value: "T", label: "VATable (T)" }, { value: "X", label: "VAT Exempt (X)" }, { value: "Z", label: "Zero-rated (Z)" }]} />
+          <Field name="barcode" label="Barcode" value={editingProduct?.barcode ?? ""} required placeholder="Scan or type barcode" />
           <SelectField label="Item type" value={itemType} onChange={value => setItemType(value as "product" | "service")} options={[{ value: "product", label: "Product" }, { value: "service", label: "Service" }]} />
+          <Field name="image_path" label="Product image URL (optional)" value={editingProduct?.image_path ?? ""} placeholder="https://…" />
         </div>
-        <p className="my-3"><Button type="submit" disabled={busy}>Save item</Button></p>
+        <p className="my-3 flex flex-wrap gap-2"><Button kind="ghost" onClick={generateBarcode}>Generate barcode</Button>
+          <Button type="submit" disabled={busy}>{editingProduct ? "Save changes" : "Save item"}</Button>
+          {editingProduct && <Button kind="ghost" onClick={() => {
+            setEditingProduct(null);
+            setItemType("product");
+            setTaxType("T");
+          }}>Cancel edit</Button>}
+        </p>
       </form>
     </Panel>}
     <Panel><h2 className="mb-2 text-[17px] font-bold">Inventory ({products.length})</h2>
@@ -728,9 +898,16 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onAdju
             product.item_type === "product" && product.stock <= lowStockThreshold).map(product =>
               `${product.name} (${product.stock})`).join(", ")}
         </p>}
-      <input className={`${inputClass} mb-2 w-full`} value={search} onChange={event => setSearch(event.target.value)} placeholder="Search inventory…" />
+      <div className="mb-2 flex flex-wrap gap-2"><input className={`${inputClass} min-w-[180px] flex-1`} value={search}
+        onChange={event => setSearch(event.target.value)} placeholder="Search inventory…" />
+        <SelectField label="Category" value={selectedCategory} onChange={setSelectedCategory}
+          options={[{ value: "", label: "All categories" }, ...categories.map(category => ({ value: category, label: category }))]} />
+      </div>
       <Table headings={["Item", "Barcode", "Type", "Cost", "Price", "Stock", "Tax", ...(canManage ? ["Adjust", ""] : [])]} empty="No inventory items">
-        {filtered.map(product => <tr key={product.id}><td>{product.name}</td><td>{product.barcode}</td><td>{product.item_type}</td>
+        {filtered.map(product => <tr key={product.id}><td><span className="flex items-center gap-2">
+          {product.image_path ? <Image src={product.image_path} alt="" width={40} height={40} unoptimized className="h-10 w-10 rounded-md object-cover"
+            onError={event => { event.currentTarget.hidden = true; }} /> : <span aria-hidden="true" className="text-xl">📦</span>}
+          <span>{product.name}<small className="block text-[#93a1bd]">{product.category ?? ""}</small></span></span></td><td>{product.barcode}</td><td>{product.item_type}</td>
           <td>{money(Number(product.cost))}</td><td>{money(Number(product.price))}</td><td>{product.stock}</td><td>{product.tax_type}</td>
           {canManage && <><td><form className="flex gap-1" onSubmit={event => {
             event.preventDefault();
@@ -741,7 +918,13 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onAdju
             });
           }}><input name="delta" type="number" required className={`${inputClass} w-[70px]`} aria-label={`Stock change for ${product.name}`} placeholder="+/-" />
             <input name="note" className={`${inputClass} w-[100px]`} aria-label={`Stock note for ${product.name}`} placeholder="Note" /><Button type="submit" disabled={busy}>Apply</Button></form></td>
-            <td><Button kind="danger" disabled={busy} onClick={() => {
+            <td className="whitespace-nowrap"><Button kind="ghost" disabled={busy} onClick={() => {
+              setEditingProduct(product);
+              setItemType(product.item_type);
+              setTaxType(product.tax_type);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}>Edit</Button>{" "}
+            <Button kind="danger" disabled={busy} onClick={() => {
               if (window.confirm(`Delete ${product.name}?`)) void onDelete(product.id);
             }}>Delete</Button></td></>}
         </tr>)}
@@ -785,14 +968,52 @@ function Reports({ sales, saleItems, expenses, shifts, products, settings }: {
   const expensesTotal = expenses.filter(expense => expense.incurred_at.slice(0, 10) >= from && expense.incurred_at.slice(0, 10) <= to)
     .reduce((sum, expense) => sum + Number(expense.amount), 0);
   const lowStock = products.filter(product => product.item_type === "product" && product.stock <= settings.low_stock_threshold);
-  return <Panel><h2 className="mb-2 text-[17px] font-bold">{settings.business_name} — Sales Summary</h2>
-    <div className="mb-3 flex flex-wrap items-end gap-2"><Field label="From" type="date" value={from} onChange={value => { setPeriod("daily"); setFrom(value); }} />
+  const periodSaleIds = new Set(rangeSales.map(sale => sale.id));
+  const byDay = new Map<string, { transactions: number; total: number }>();
+  const byPayment = new Map<Payment, number>();
+  const byItem = new Map<string, { quantity: number; amount: number }>();
+  rangeSales.forEach(sale => {
+    const date = sale.sold_at.slice(0, 10);
+    const day = byDay.get(date) ?? { transactions: 0, total: 0 };
+    day.transactions += 1;
+    day.total += Number(sale.total);
+    byDay.set(date, day);
+    byPayment.set(sale.payment_method, (byPayment.get(sale.payment_method) ?? 0) + Number(sale.total));
+  });
+  saleItems.filter(item => periodSaleIds.has(item.sale_id)).forEach(item => {
+    const summary = byItem.get(item.product_name) ?? { quantity: 0, amount: 0 };
+    summary.quantity += Number(item.quantity);
+    summary.amount += Number(item.line_total);
+    byItem.set(item.product_name, summary);
+  });
+  return <Panel className="report-print"><h2 className="mb-2 text-[17px] font-bold">{settings.business_name} — Sales Summary</h2>
+    <div className="print-hide mb-3 flex flex-wrap items-end gap-2"><Field label="From" type="date" value={from} onChange={value => { setPeriod("daily"); setFrom(value); }} />
       <Field label="To" type="date" value={to} onChange={value => { setPeriod("daily"); setTo(value); }} />
       {(["daily", "weekly", "monthly", "yearly"] as const).map(option => <Button key={option} kind={period === option ? "primary" : "ghost"}
         onClick={() => setReportPeriod(option)} className="!px-3">{option[0].toUpperCase() + option.slice(1)}</Button>)}
       <Button kind="ghost" onClick={() => window.print()}>🖨️ Print report</Button></div>
     <Stats items={[["Transactions", String(rangeSales.length)], ["Gross sales", money(total + discount)], ["Discounts", money(discount)],
       ["Net sales", money(total)], ["Cost of goods", money(cost)], ["Gross profit", money(total - cost)], ["Cash sales", money(cash)], ["Expenses", money(expensesTotal)]]} />
+    <div className="mt-3 grid gap-3 lg:grid-cols-3">
+      <Panel className="mb-0"><h3 className="mb-2 font-bold">Sales by day</h3>
+        <Table headings={["Date", "Transactions", "Net sales"]} empty="No sales in this period">
+          {[...byDay.entries()].sort(([first], [second]) => first.localeCompare(second)).map(([date, summary]) =>
+            <tr key={date}><td>{date}</td><td>{summary.transactions}</td><td>{money(summary.total)}</td></tr>)}
+        </Table>
+      </Panel>
+      <Panel className="mb-0"><h3 className="mb-2 font-bold">By payment method</h3>
+        <Table headings={["Method", "Amount"]} empty="No sales in this period">
+          {[...byPayment.entries()].map(([paymentMethod, amount]) =>
+            <tr key={paymentMethod}><td>{paymentMethod}</td><td>{money(amount)}</td></tr>)}
+        </Table>
+      </Panel>
+      <Panel className="mb-0"><h3 className="mb-2 font-bold">Items sold</h3>
+        <Table headings={["Item", "Qty", "Amount"]} empty="No items sold">
+          {[...byItem.entries()].sort(([, first], [, second]) => second.amount - first.amount).map(([name, summary]) =>
+            <tr key={name}><td>{name}</td><td>{summary.quantity}</td><td>{money(summary.amount)}</td></tr>)}
+        </Table>
+      </Panel>
+    </div>
     <h3 className="mb-2 mt-4 font-bold">Sales</h3><Table headings={["Date", "Receipt", "Method", "Total"]} empty="No sales in this period">
       {rangeSales.map(sale => <tr key={sale.id}><td>{dateTime(sale.sold_at)}</td><td>{sale.receipt_number}</td><td>{sale.payment_method}</td><td>{money(Number(sale.total))}</td></tr>)}
     </Table>
@@ -807,6 +1028,8 @@ function Reports({ sales, saleItems, expenses, shifts, products, settings }: {
 function Users({ currentUser, busy }: { currentUser: Profile | null; busy: boolean }) {
   const [users, setUsers] = useState<Profile[]>([]);
   const [passwords, setPasswords] = useState<Record<string, string>>({});
+  const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [feedback, setFeedback] = useState("");
   const actorId = currentUser?.id ?? "";
@@ -844,7 +1067,9 @@ function Users({ currentUser, busy }: { currentUser: Profile | null; busy: boole
     const response = await fetch("/api/users", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ actor_id: actorId, id: user.id, role: user.role, password: password || undefined }),
+      body: JSON.stringify({
+        actor_id: actorId, id: user.id, full_name: user.full_name, role: user.role, password: password || undefined,
+      }),
     });
     const result = await response.json() as { error?: string };
     if (!response.ok) throw new Error(result.error ?? "Unable to update user.");
@@ -857,7 +1082,11 @@ function Users({ currentUser, busy }: { currentUser: Profile | null; busy: boole
     <form onSubmit={event => { void submit(event).catch(error => setLoadError(errorMessage(error))); }} className="flex flex-wrap items-end gap-2">
       <input name="full_name" aria-label="Full name" placeholder="Full name" className={inputClass} required />
       <input name="username" aria-label="Username" placeholder="Username" className={inputClass} autoComplete="off" required />
-      <input name="password" aria-label="Password" placeholder="Password (8+ characters)" type="password" className={inputClass} minLength={8} autoComplete="new-password" required />
+      <label className="flex min-w-[220px] flex-1 items-end gap-1"><span className="sr-only">Password</span>
+        <input name="password" aria-label="Password" placeholder="Password (8+ characters)" type={showNewPassword ? "text" : "password"} className={`${inputClass} min-w-0 flex-1`} minLength={8} autoComplete="new-password" required />
+        <Button kind="ghost" className="!px-2" onClick={() => setShowNewPassword(value => !value)}
+          aria-label={showNewPassword ? "Hide password" : "Show password"}>👁</Button>
+      </label>
       <select name="role" className={inputClass} defaultValue="cashier"><option value="cashier">cashier</option><option value="admin">admin</option></select>
       <Button type="submit" disabled={busy}>Add user</Button>
     </form>
@@ -865,13 +1094,16 @@ function Users({ currentUser, busy }: { currentUser: Profile | null; busy: boole
     {feedback && <p className="text-[#22c55e]">{feedback}</p>}
   </Panel><Panel><h2 className="mb-2 text-[17px] font-bold">Users</h2>
     <Table headings={["Full name", "Username", "Role", "New password", ""]} empty="No profiles found">
-      {users.map(user => <tr key={user.id}><td>{user.full_name}</td><td>{user.username}</td><td>
+      {users.map(user => <tr key={user.id}><td><input className={inputClass} aria-label={`Full name for ${user.username}`} value={user.full_name}
+        onChange={event => setUsers(current => current.map(item => item.id === user.id ? { ...item, full_name: event.target.value } : item))} /></td><td>{user.username}</td><td>
         <select className={inputClass} value={user.role} disabled={busy || user.id === currentUser?.id} onChange={event => {
           setUsers(current => current.map(item => item.id === user.id ? { ...item, role: event.target.value as Role } : item));
         }}><option value="cashier">cashier</option><option value="admin">admin</option></select>
-      </td><td><input className={inputClass} type="password" autoComplete="new-password" minLength={8}
+      </td><td><div className="flex gap-1"><input className={`${inputClass} min-w-0`} type={visiblePasswords[user.id] ? "text" : "password"} autoComplete="new-password" minLength={8}
         aria-label={`New password for ${user.username}`} placeholder="Leave blank to keep current"
-        value={passwords[user.id] ?? ""} onChange={event => setPasswords(current => ({ ...current, [user.id]: event.target.value }))} /></td>
+        value={passwords[user.id] ?? ""} onChange={event => setPasswords(current => ({ ...current, [user.id]: event.target.value }))} />
+        <Button kind="ghost" className="!px-2" onClick={() => setVisiblePasswords(current => ({ ...current, [user.id]: !current[user.id] }))}
+          aria-label={visiblePasswords[user.id] ? "Hide new password" : "Show new password"}>👁</Button></div></td>
         <td><Button disabled={busy || (passwords[user.id] !== undefined && passwords[user.id] !== "" && passwords[user.id].length < 8)}
           onClick={() => void saveUser(user).catch(error => setLoadError(errorMessage(error)))}>Save changes</Button></td></tr>)}
     </Table>

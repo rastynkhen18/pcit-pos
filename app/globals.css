@@ -49,6 +49,83 @@ body {
   }
 }
 
+.receipt-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.72);
+  padding: 20px 12px;
+}
+
+.receipt-print {
+  width: min(100%, 560px);
+  align-self: flex-start;
+  border-radius: 12px;
+  background: #fff;
+  padding: 20px;
+  color: #111;
+  font: 12px/1.4 Arial, sans-serif;
+}
+
+.receipt-thermal {
+  max-width: 80mm;
+}
+
+.receipt-letter {
+  max-width: 7.5in;
+}
+
+.receipt-print p {
+  margin: 4px 0;
+}
+
+.receipt-totals {
+  margin-top: 10px;
+  text-align: right;
+}
+
+.receipt-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+@media print {
+  .print-hide {
+    display: none !important;
+  }
+
+  .receipt-backdrop {
+    display: block;
+    overflow: visible;
+    background: #fff;
+    padding: 0;
+  }
+
+  .receipt-print {
+    border-radius: 0;
+    padding: 0;
+  }
+
+  .receipt-thermal {
+    width: 100%;
+    max-width: 80mm;
+  }
+
+  .receipt-letter {
+    width: 100%;
+    max-width: 7.5in;
+  }
+
+  .receipt-actions {
+    display: none;
+  }
+}
+
 :root {
             --bg: #eef1f6;
             --card: #fff;
