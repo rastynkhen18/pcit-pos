@@ -872,7 +872,6 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
 }) {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
-  const [itemType, setItemType] = useState<"product" | "service">("product");
   const [taxType, setTaxType] = useState<Product["tax_type"]>("T");
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [imagePath, setImagePath] = useState<string | null>(null);
@@ -889,10 +888,14 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    const category = String(data.get("category") ?? "").trim() || null;
     const values = {
       name: String(data.get("name")).trim(), barcode: String(data.get("barcode")).trim(),
-      category: String(data.get("category") ?? "").trim() || null, serial_number: String(data.get("serial_number") ?? "").trim() || null,
-      item_type: itemType, price: Number(data.get("price")), cost: Number(data.get("cost")),
+      category, serial_number: String(data.get("serial_number") ?? "").trim() || null,
+      item_type: editingProduct && category === editingProduct.category
+        ? editingProduct.item_type
+        : category && /^services?$/i.test(category) ? "service" as const : "product" as const,
+      price: Number(data.get("price")), cost: Number(data.get("cost")),
       tax_type: taxType, image_path: imagePath?.trim() || null,
     };
     const saved = editingProduct
@@ -901,7 +904,6 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
     if (saved) {
       form.reset();
       setEditingProduct(null);
-      setItemType("product");
       setTaxType("T");
       setImagePath(null);
       setFormError("");
@@ -1020,12 +1022,9 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
           <Field name="serial_number" label="Serial No. (optional)" value={editingProduct?.serial_number ?? ""} />
           <SelectField label="Tax type" value={taxType} onChange={value => setTaxType(value as Product["tax_type"])} options={[{ value: "T", label: "VATable (T)" }, { value: "X", label: "VAT Exempt (X)" }, { value: "Z", label: "Zero-rated (Z)" }]} />
           <Field name="barcode" label="Barcode" value={editingProduct?.barcode ?? ""} required placeholder="Scan or type barcode" />
-          <SelectField label="Item type" value={itemType} onChange={value => setItemType(value as "product" | "service")} options={[{ value: "product", label: "Product" }, { value: "service", label: "Service" }]} />
           <label className="block min-w-[180px] flex-1"><span className={labelClass}>Photo (optional)</span>
             <input type="file" accept="image/*" className={`${inputClass} w-full`} onChange={event => prepareImage(event.target.files?.[0])} />
           </label>
-          <Field label="Image URL (optional)" value={imagePath?.startsWith("data:image/") ? "" : imagePath ?? ""}
-            onChange={setImagePath} placeholder="https://…" />
         </div>
         {imagePath && <div className="mt-2 flex items-center gap-2"><Image src={imagePath} alt="Product preview" width={72} height={72}
           unoptimized className="h-[72px] w-[72px] rounded-lg border border-[#23304d] object-cover" />
@@ -1037,7 +1036,6 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
           <Button type="submit" disabled={busy}>{editingProduct ? "Save changes" : "Save item"}</Button>
           {editingProduct && <Button kind="ghost" onClick={() => {
             setEditingProduct(null);
-            setItemType("product");
             setTaxType("T");
             setImagePath(null);
             setFormError("");
@@ -1111,7 +1109,6 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
               <Button kind="ghost" className="!px-2 !py-1" disabled={busy} onClick={() => {
                 setEditingProduct(product);
                 setImagePath(product.image_path);
-                setItemType(product.item_type);
                 setTaxType(product.tax_type);
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }}>Edit</Button>{" "}
