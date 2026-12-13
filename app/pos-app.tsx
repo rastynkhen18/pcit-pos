@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import Image from "next/image";
 import JsBarcode from "jsbarcode";
 import { normalizeUsername } from "@/lib/auth";
@@ -23,15 +23,35 @@ type Sale = {
 };
 type Customer = { id: string; full_name: string | null; address: string | null; contact: string | null; tin: string | null; business_style: string | null };
 type SaleItem = {
-  sale_id: string; product_name: string; quantity: number; unit_price: number; unit_cost: number;
+  sale_id: string; product_id?: string | null; product_name: string; quantity: number; unit_price: number; unit_cost: number;
   serial_number: string | null; tax_type: "T" | "X" | "Z"; line_total: number;
 };
+type CheckoutSale = {
+  customer: Record<string, string>;
+  items: { product_id: string; quantity: number; name?: string; price?: number }[];
+  discountType: string | null; discountInput: number; payment: Payment; reference: string; amountPaid: number;
+};
+type ReceiptPrompt = { sale: Sale; items: SaleItem[]; cashierName: string };
 type Expense = { id: string; category: string; description: string; amount: number; incurred_at: string; created_by: string | null };
 type Settings = {
   id: number; business_name: string; address: string | null; contact: string | null; tin: string | null; vat_tin: string | null;
   min_number: string | null; serial_number: string | null; show_tin: boolean; vat_rate: number; low_stock_threshold: number;
   receipt_footer: string | null; letter_footer: string | null; paper_size: "58" | "80" | "L";
 };
+type ImageFit = "contain" | "cover" | "fill";
+type AppearanceSettings = {
+  receiptLogo: string; receiptLogoFit: ImageFit; receiptLogoHeight: number; receiptFooterText: string;
+  letterLogo: string; letterLogoWidth: number; letterLogoHeight: number; letterLogoFit: ImageFit;
+  letterLogoZoom: number; letterLogoX: number; letterLogoY: number;
+  loginCover: string; loginCoverWidth: number; loginCoverHeight: number; loginCoverFit: ImageFit;
+  loginCoverZoom: number; loginCoverX: number; loginCoverY: number; showBusinessName: boolean;
+  openDrawerOnCash: boolean;
+};
+type DrawerPort = {
+  open: (options: { baudRate: number }) => Promise<void>;
+  writable: WritableStream<Uint8Array> | null;
+};
+type WebSerialApi = { requestPort: () => Promise<DrawerPort> };
 type CartLine = { product: Product; quantity: number; name: string; price: number };
 type Notice = { kind: "error" | "success"; text: string };
 
@@ -55,6 +75,113 @@ const tableClass = "w-full border-collapse text-left max-[800px]:text-[12.5px] [
 const money = (value: number) => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(value || 0);
 const dateTime = (value: string) => new Date(value).toLocaleString();
 const localDateKey = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+const appearanceStorageKey = "pct-pos-appearance-settings-v1";
+const appearanceChangeEvent = "pct-pos-appearance-settings-change";
+const storageUnavailableSnapshot = "\u0000storage-unavailable";
+const defaultAppearanceSettings = (): AppearanceSettings => ({
+  receiptLogo: "", receiptLogoFit: "contain", receiptLogoHeight: 70, receiptFooterText: "",
+  letterLogo: "", letterLogoWidth: 160, letterLogoHeight: 70, letterLogoFit: "contain",
+  letterLogoZoom: 100, letterLogoX: 50, letterLogoY: 50,
+  loginCover: "", loginCoverWidth: 260, loginCoverHeight: 260, loginCoverFit: "contain",
+  loginCoverZoom: 100, loginCoverX: 50, loginCoverY: 50, showBusinessName: true,
+  openDrawerOnCash: false,
+});
+function getAppearanceSnapshot() {
+  try {
+    return window.localStorage.getItem(appearanceStorageKey) ?? "";
+  } catch {
+    return storageUnavailableSnapshot;
+  }
+}
+function getServerAppearanceSnapshot() {
+  return "";
+}
+function subscribeToAppearanceSettings(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(appearanceChangeEvent, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(appearanceChangeEvent, onChange);
+  };
+}
+function parseAppearanceSnapshot(snapshot: string): { settings: AppearanceSettings; error: string } {
+  const defaults = defaultAppearanceSettings();
+  if (snapshot === storageUnavailableSnapshot) {
+    return { settings: defaults, error: "Browser storage is unavailable. Appearance settings cannot be loaded." };
+  }
+  if (!snapshot) return { settings: defaults, error: "" };
+  try {
+    const stored: unknown = JSON.parse(snapshot);
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) throw new Error("Saved settings have an invalid format.");
+    const values = stored as Record<string, unknown>;
+    const image = (value: unknown) => typeof value === "string" && /^data:image\/(?:png|jpeg|webp);base64,/.test(value) ? value : "";
+    const fit = (value: unknown, fallback: ImageFit): ImageFit =>
+      value === "contain" || value === "cover" || value === "fill" ? value : fallback;
+    const number = (value: unknown, min: number, max: number, fallback: number) =>
+      typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+    return {
+      settings: {
+        receiptLogo: image(values.receiptLogo),
+        receiptLogoFit: fit(values.receiptLogoFit, defaults.receiptLogoFit),
+        receiptLogoHeight: number(values.receiptLogoHeight, 30, 140, defaults.receiptLogoHeight),
+        receiptFooterText: typeof values.receiptFooterText === "string" ? values.receiptFooterText : defaults.receiptFooterText,
+        letterLogo: image(values.letterLogo),
+        letterLogoWidth: number(values.letterLogoWidth, 40, 500, defaults.letterLogoWidth),
+        letterLogoHeight: number(values.letterLogoHeight, 20, 250, defaults.letterLogoHeight),
+        letterLogoFit: fit(values.letterLogoFit, defaults.letterLogoFit),
+        letterLogoZoom: number(values.letterLogoZoom, 100, 400, defaults.letterLogoZoom),
+        letterLogoX: number(values.letterLogoX, 0, 100, defaults.letterLogoX),
+        letterLogoY: number(values.letterLogoY, 0, 100, defaults.letterLogoY),
+        loginCover: image(values.loginCover),
+        loginCoverWidth: number(values.loginCoverWidth, 100, 1920, defaults.loginCoverWidth),
+        loginCoverHeight: number(values.loginCoverHeight, 100, 1080, defaults.loginCoverHeight),
+        loginCoverFit: fit(values.loginCoverFit, defaults.loginCoverFit),
+        loginCoverZoom: number(values.loginCoverZoom, 100, 400, defaults.loginCoverZoom),
+        loginCoverX: number(values.loginCoverX, 0, 100, defaults.loginCoverX),
+        loginCoverY: number(values.loginCoverY, 0, 100, defaults.loginCoverY),
+        showBusinessName: typeof values.showBusinessName === "boolean" ? values.showBusinessName : defaults.showBusinessName,
+        openDrawerOnCash: typeof values.openDrawerOnCash === "boolean" ? values.openDrawerOnCash : defaults.openDrawerOnCash,
+      },
+      error: "",
+    };
+  } catch (error) {
+    return { settings: defaults, error: `Saved appearance settings could not be loaded: ${errorMessage(error)}` };
+  }
+}
+function saveAppearanceSnapshot(settings: AppearanceSettings) {
+  window.localStorage.setItem(appearanceStorageKey, JSON.stringify(settings));
+  window.dispatchEvent(new Event(appearanceChangeEvent));
+}
+function useAppearanceSettings() {
+  const snapshot = useSyncExternalStore(subscribeToAppearanceSettings, getAppearanceSnapshot, getServerAppearanceSnapshot);
+  return useMemo(() => parseAppearanceSnapshot(snapshot), [snapshot]);
+}
+async function resizeSettingImage(file: File, maxDimension: number, maxLength: number, format: "image/png" | "image/jpeg") {
+  if (!file.type.startsWith("image/")) throw new Error("Choose an image file.");
+  if (file.size > 15_000_000) throw new Error("Choose an image smaller than 15 MB.");
+  const source = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Unable to read the selected image."));
+    reader.onerror = () => reject(new Error("Unable to read the selected image."));
+    reader.readAsDataURL(file);
+  });
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const preview = new window.Image();
+    preview.onload = () => resolve(preview);
+    preview.onerror = () => reject(new Error("The selected image could not be decoded."));
+    preview.src = source;
+  });
+  const scale = Math.min(1, maxDimension / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Unable to prepare the selected image.");
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const result = format === "image/png" ? canvas.toDataURL(format) : canvas.toDataURL(format, 0.82);
+  if (result.length > maxLength) throw new Error("That image is too large after resizing. Choose a smaller image.");
+  return result;
+}
 const isServiceProduct = (product: Product) => product.item_type === "service"
   || /^services?$/i.test(product.category?.trim() ?? "");
 function errorMessage(error: unknown) {
@@ -106,9 +233,11 @@ function Panel({ children, className = "" }: { children: ReactNode; className?: 
   return <section className={`${panelClass} ${className}`}>{children}</section>;
 }
 
-function Table({ headings, children, empty }: { headings: ReactNode[]; children?: ReactNode; empty?: string }) {
+function Table({ headings, children, empty, scrollable = true, className = "" }: {
+  headings: ReactNode[]; children?: ReactNode; empty?: string; scrollable?: boolean; className?: string;
+}) {
   const hasRows = children != null && (!Array.isArray(children) || children.length > 0);
-  return <div className="overflow-x-auto"><table className={tableClass}><thead><tr>{headings.map((heading, index) =>
+  return <div className={scrollable ? "overflow-x-auto" : "w-full min-w-0 overflow-hidden"}><table className={`${tableClass} ${className}`}><thead><tr>{headings.map((heading, index) =>
     <th key={index}>{heading}</th>)}</tr></thead>
     <tbody>{hasRows ? children : <tr><td colSpan={headings.length}>{empty ?? "No records found."}</td></tr>}</tbody>
   </table></div>;
@@ -121,6 +250,38 @@ function FullScreen() {
   }}>⛶ Full screen</Button>;
 }
 
+function usePrintRequest() {
+  const [printing, setPrinting] = useState(false);
+  const printingRef = useRef(false);
+  const cooldownUntil = useRef(0);
+  const resetTimer = useRef<number | null>(null);
+  const finishPrinting = useCallback(() => {
+    if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
+    resetTimer.current = null;
+    printingRef.current = false;
+    cooldownUntil.current = Date.now() + 1000;
+    setPrinting(false);
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("afterprint", finishPrinting);
+    return () => {
+      window.removeEventListener("afterprint", finishPrinting);
+      if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
+    };
+  }, [finishPrinting]);
+
+  const print = useCallback(() => {
+    if (printingRef.current || Date.now() < cooldownUntil.current) return;
+    printingRef.current = true;
+    setPrinting(true);
+    resetTimer.current = window.setTimeout(finishPrinting, 120_000);
+    window.print();
+  }, [finishPrinting]);
+
+  return { printing, print };
+}
+
 const defaultSettings = (businessName: string): Settings => ({
   id: 1, business_name: businessName, address: null, contact: null, tin: null, vat_tin: null, min_number: null,
   serial_number: null, show_tin: false, vat_rate: 12, low_stock_threshold: 3, receipt_footer: "Thank you for shopping with us!",
@@ -128,6 +289,7 @@ const defaultSettings = (businessName: string): Settings => ({
 });
 
 export default function POSApp() {
+  const { settings: appearance, error: appearanceError } = useAppearanceSettings();
   const [connection] = useState(() => {
     if (typeof window === "undefined") return { client: null, error: "" };
     try {
@@ -150,6 +312,9 @@ export default function POSApp() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [restoringSession, setRestoringSession] = useState(true);
+  const [receiptPrompt, setReceiptPrompt] = useState<ReceiptPrompt | null>(null);
+  const drawerPort = useRef<DrawerPort | null>(null);
+  const [drawerConnected, setDrawerConnected] = useState(false);
 
   const refresh = useCallback(async (client: NonNullable<typeof supabase>, profileId: string) => {
     const [profileResult, productsResult, shiftsResult, salesResult, customersResult, itemsResult, expensesResult, settingsResult] = await Promise.all([
@@ -158,7 +323,7 @@ export default function POSApp() {
       client.from("shifts").select("*").order("opened_at", { ascending: false }).limit(500),
       client.from("sales").select("*").order("sold_at", { ascending: false }).limit(1000),
       client.from("customers").select("*").order("created_at", { ascending: false }).limit(1000),
-      client.from("sale_items").select("sale_id, product_name, quantity, unit_price, unit_cost, serial_number, tax_type, line_total").limit(5000),
+      client.from("sale_items").select("sale_id, product_id, product_name, quantity, unit_price, unit_cost, serial_number, tax_type, line_total").limit(5000),
       client.from("expenses").select("*").order("incurred_at", { ascending: false }).limit(1000),
       client.from("company_settings").select("*").eq("id", 1).maybeSingle(),
     ]);
@@ -239,6 +404,7 @@ export default function POSApp() {
   async function signOut() {
     window.sessionStorage.removeItem("pos_profile_id");
     setProfile(null);
+    setReceiptPrompt(null);
     setProducts([]);
     setShifts([]);
     setSales([]);
@@ -267,6 +433,106 @@ export default function POSApp() {
     await refresh(supabase, profile.id);
   }
 
+  async function chargeSale(sale: CheckoutSale): Promise<boolean> {
+    if (!supabase || !profile || !currentShift) {
+      setNotice({ kind: "error", text: "Open a shift before charging a sale." });
+      return false;
+    }
+
+    let saleCommitted = false;
+    setBusy(true);
+    try {
+      const receiptNumber = `PCT-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}-${randomHex()}`;
+      const { data: saleId, error } = await supabase.rpc("process_pos_sale", {
+        p_cashier_id: profile.id,
+        p_receipt_number: receiptNumber,
+        p_shift_id: currentShift.id,
+        p_customer: sale.customer,
+        p_items: sale.items,
+        p_discount_type: sale.discountType,
+        p_discount_input: sale.discountInput,
+        p_payment_method: sale.payment,
+        p_payment_reference: sale.reference,
+        p_amount_paid: sale.amountPaid,
+      });
+      if (error) throw error;
+      saleCommitted = true;
+
+      const issues: string[] = [];
+      let savedReceipt: ReceiptPrompt | null = null;
+      try {
+        if (typeof saleId !== "string" || !saleId) throw new Error("The saved sale did not return a receipt ID.");
+        const [saleResult, itemsResult] = await Promise.all([
+          supabase.from("sales").select("*").eq("id", saleId).single(),
+          supabase.from("sale_items")
+            .select("sale_id, product_id, product_name, quantity, unit_price, unit_cost, serial_number, tax_type, line_total")
+            .eq("sale_id", saleId),
+        ]);
+        if (saleResult.error) throw saleResult.error;
+        if (itemsResult.error) throw itemsResult.error;
+        if (!saleResult.data || !itemsResult.data?.length) throw new Error("The saved receipt details could not be found.");
+
+        const itemOrder = new Map(sale.items.map((item, index) => [item.product_id, index]));
+        const orderedItems = (itemsResult.data as SaleItem[]).sort((left, right) =>
+          (itemOrder.get(left.product_id ?? "") ?? Number.MAX_SAFE_INTEGER)
+          - (itemOrder.get(right.product_id ?? "") ?? Number.MAX_SAFE_INTEGER));
+        savedReceipt = { sale: saleResult.data as Sale, items: orderedItems, cashierName: profile.full_name };
+      } catch (error) {
+        issues.push(`Receipt preview could not be loaded: ${errorMessage(error)}`);
+      }
+
+      try {
+        await reload();
+      } catch (error) {
+        issues.push(`POS data could not be refreshed: ${errorMessage(error)}`);
+      }
+
+      if (savedReceipt) setReceiptPrompt(savedReceipt);
+      if (sale.payment === "Cash" && appearance.openDrawerOnCash) {
+        try {
+          await sendDrawerPulse();
+        } catch (error) {
+          issues.push(`Cash drawer could not open: ${errorMessage(error)}`);
+        }
+      }
+
+      setNotice(issues.length
+        ? { kind: "error", text: `Sale recorded. ${issues.join(" ")}` }
+        : { kind: "success", text: "Sale recorded. Review the receipt and choose Print or Skip." });
+      return true;
+    } catch (error) {
+      setNotice({
+        kind: "error",
+        text: saleCommitted ? `Sale recorded, but receipt processing failed: ${errorMessage(error)}` : errorMessage(error),
+      });
+      return saleCommitted;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function connectDrawer() {
+    if (!("serial" in navigator)) throw new Error("Web Serial is unavailable. Use Chrome or Edge on a secure connection.");
+    const serial = (navigator as Navigator & { serial?: WebSerialApi }).serial;
+    if (!serial) throw new Error("Web Serial is unavailable. Use Chrome or Edge on a secure connection.");
+    const port = await serial.requestPort();
+    await port.open({ baudRate: 9600 });
+    drawerPort.current = port;
+    setDrawerConnected(true);
+  }
+
+  async function sendDrawerPulse() {
+    const port = drawerPort.current;
+    if (!port) throw new Error("Connect a compatible cash drawer or printer in Settings first.");
+    const writer = port.writable?.getWriter();
+    if (!writer) throw new Error("The connected device does not support serial output.");
+    try {
+      await writer.write(new Uint8Array([27, 112, 0, 25, 250]));
+    } finally {
+      writer.releaseLock();
+    }
+  }
+
   const views: Record<View, ReactNode> = {
     dash: <Dashboard profile={profile} products={products} sales={sales} expenses={expenses} settings={settings} onAddExpense={data =>
       runAction(async () => {
@@ -275,25 +541,8 @@ export default function POSApp() {
         if (error) throw error;
         await reload();
       }, "Expense recorded.")} />,
-    pos:     <POS products={products} shift={currentShift} settings={settings} busy={busy}
-      onError={message => setNotice({ kind: "error", text: message })} onCharge={sale =>
-      runAction(async () => {
-        if (!supabase || !profile || !currentShift) throw new Error("Open a shift before charging a sale.");
-        const { error } = await supabase.rpc("process_pos_sale", {
-          p_cashier_id: profile.id,
-          p_receipt_number: `PCT-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}-${randomHex()}`,
-          p_shift_id: currentShift.id,
-          p_customer: sale.customer,
-          p_items: sale.items,
-          p_discount_type: sale.discountType,
-          p_discount_input: sale.discountInput,
-          p_payment_method: sale.payment,
-          p_payment_reference: sale.reference,
-          p_amount_paid: sale.amountPaid,
-        });
-        if (error) throw error;
-        await reload();
-      }, "Sale recorded.")} />,
+    pos: <POS products={products} shift={currentShift} settings={settings} busy={busy}
+      onError={message => setNotice({ kind: "error", text: message })} onCharge={chargeSale} />,
     shift: <Shift profile={profile} shifts={shifts} sales={sales} currentShift={currentShift} busy={busy}
       onOpen={openingCash => runAction(async () => {
         if (!supabase || !profile) throw new Error("Sign in first.");
@@ -307,7 +556,7 @@ export default function POSApp() {
         if (error) throw error;
         await reload();
       }, "Shift closed.").then(() => undefined)} />,
-    sales: <Sales sales={sales} profiles={profile ? [profile] : []} saleItems={saleItems} settings={settings} />,
+    sales: <Sales sales={sales} profiles={profile ? [profile] : []} saleItems={saleItems} settings={settings} appearance={appearance} />,
     cli: <Clients sales={sales} customers={customers} saleItems={saleItems} />,
     inv: <Inventory products={products} lowStockThreshold={settings.low_stock_threshold} canManage={profile?.role === "admin"} busy={busy}
       onAdd={product => runAction(async () => {
@@ -331,20 +580,23 @@ export default function POSApp() {
         if (error) throw error;
         await reload();
       }, Array.isArray(productId) ? "Selected products deleted." : "Product deleted.")} />,
-    rep: <Reports sales={sales} saleItems={saleItems} expenses={expenses} shifts={shifts} products={products} settings={settings} />,
+    rep: <Reports sales={sales} saleItems={saleItems} expenses={expenses} shifts={shifts} products={products} settings={settings} profile={profile} />,
     usr: <Users currentUser={profile} busy={busy} />,
-    set: <SettingsPanel settings={settings} canManage={profile?.role === "admin"} busy={busy} onSave={next =>
-      runAction(async () => {
+    set: <SettingsPanel settings={settings} appearance={appearance} appearanceError={appearanceError}
+      canManage={profile?.role === "admin"} busy={busy} drawerConnected={drawerConnected}
+      onConnectDrawer={() => runAction(connectDrawer, "Cash drawer / printer connected.")}
+      onTestDrawer={() => runAction(sendDrawerPulse, "Cash drawer test pulse sent.")}
+      onSave={next => runAction(async () => {
         if (!supabase) throw new Error("Sign in first.");
         const { error } = await supabase.from("company_settings").upsert(next, { onConflict: "id" });
         if (error) throw error;
         await reload();
-      }, "Settings saved.").then(() => undefined)} />,
+      }, "Settings saved.")} />,
     bak: <Backup supabase={supabase} role={profile?.role ?? "cashier"} />,
   };
 
   if (configurationError) return <div className="flex min-h-screen items-center justify-center bg-[#0a1120] p-4 text-[#f87171]">{configurationError}</div>;
-  if (!profile) return <Login businessName={businessName} busy={busy} restoringSession={restoringSession} notice={notice} onSubmit={signIn} />;
+  if (!profile) return <Login businessName={businessName} appearance={appearance} busy={busy} restoringSession={restoringSession} notice={notice} onSubmit={signIn} />;
 
   const activeView: View = profile.role === "cashier"
     ? (cashierViews.includes(view) ? view : "pos")
@@ -353,7 +605,11 @@ export default function POSApp() {
   return <div className="min-h-screen bg-[#0a1120] font-[system-ui,Segoe_UI,Arial,sans-serif] text-sm leading-[1.4] text-[#e8edf8] [overscroll-behavior-y:contain]">
     <div className="flex min-h-screen max-[800px]:flex-col">
       <aside className="flex w-[196px] shrink-0 flex-col gap-1 bg-[linear-gradient(180deg,#0c2b2e,#07171a)] px-2 py-3 text-white max-[800px]:sticky max-[800px]:top-0 max-[800px]:z-[4] max-[800px]:w-auto max-[800px]:flex-row max-[800px]:gap-1.5 max-[800px]:overflow-x-auto max-[800px]:p-1.5">
-        <div className="mb-2 border-b border-white/20 px-1 pb-[14px] pt-1.5 text-center text-xs font-bold max-[800px]:hidden">{businessName}</div>
+        <div className="mb-2 border-b border-white/20 px-1 pb-[14px] pt-1.5 text-center text-xs font-bold max-[800px]:hidden">
+          {appearance.receiptLogo && <Image src={appearance.receiptLogo} alt="" width={140} height={appearance.receiptLogoHeight}
+            unoptimized className="mx-auto mb-2 object-contain" style={{ height: appearance.receiptLogoHeight, objectFit: appearance.receiptLogoFit }} />}
+          {businessName}
+        </div>
         {tabs.filter(tab => profile.role === "admin" || cashierViews.includes(tab.id)).map(tab =>
           <button key={tab.id} type="button" onClick={() => setView(tab.id)}
             className={`cursor-pointer whitespace-nowrap rounded-[10px] border-0 px-3 py-[10px] text-left text-sm font-semibold hover:bg-white/10 ${activeView === tab.id ? "bg-white text-[#0f766e] hover:bg-white" : "bg-transparent text-[#cfd9ee]"}`}>
@@ -374,16 +630,30 @@ export default function POSApp() {
         </main>
       </div>
     </div>
+    {receiptPrompt && <ThermalReceiptModal sale={receiptPrompt.sale} items={receiptPrompt.items}
+      cashierName={receiptPrompt.cashierName} settings={settings} appearance={appearance}
+      paperSize={settings.paper_size === "58" ? "58" : "80"} afterCharge onClose={() => setReceiptPrompt(null)} />}
   </div>;
 }
 
-function Login({ businessName, busy, restoringSession, notice, onSubmit }: {
-  businessName: string; busy: boolean; restoringSession: boolean; notice: Notice | null; onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+function Login({ businessName, appearance, busy, restoringSession, notice, onSubmit }: {
+  businessName: string; appearance: AppearanceSettings; busy: boolean; restoringSession: boolean; notice: Notice | null;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   return <div className="login-layout min-h-screen min-h-[100dvh] bg-[#0a1120] font-[system-ui,Segoe_UI,Arial,sans-serif] text-[#e8edf8]">
     <div className="flex flex-col items-center justify-center bg-[linear-gradient(160deg,#0c2b2e,#0f766e)] p-6 text-center text-white max-[800px]:hidden">
-      <svg viewBox="0 0 240 180" className="mb-2 w-[180px] max-w-full" role="img" aria-label="Point of sale terminal">
+      {appearance.loginCover
+        ? <div className="relative mb-2 max-w-full overflow-hidden"
+          style={{ width: appearance.loginCoverWidth, height: appearance.loginCoverHeight, maxHeight: "85vh" }}>
+          <Image src={appearance.loginCover} alt="Business login cover" fill unoptimized style={{
+            objectFit: appearance.loginCoverFit,
+            objectPosition: `${appearance.loginCoverX}% ${appearance.loginCoverY}%`,
+            transform: `scale(${appearance.loginCoverZoom / 100})`,
+            transformOrigin: `${appearance.loginCoverX}% ${appearance.loginCoverY}%`,
+          }} />
+        </div>
+        : <svg viewBox="0 0 240 180" className="mb-2 w-[180px] max-w-full" role="img" aria-label="Point of sale terminal">
         <rect x="30" y="100" width="180" height="60" rx="8" fill="#fff" opacity=".95" />
         <rect x="50" y="40" width="100" height="70" rx="8" fill="#0b2a5b" stroke="#fff" strokeWidth="4" />
         <rect x="60" y="50" width="80" height="40" rx="4" fill="#60a5fa" />
@@ -395,12 +665,18 @@ function Login({ businessName, busy, restoringSession, notice, onSubmit }: {
           <circle cx="182" cy="98" r="3" /><circle cx="192" cy="98" r="3" />
         </g>
         <rect x="60" y="125" width="120" height="8" rx="4" fill="#0b2a5b" opacity=".2" />
-      </svg>
-      <h1 className="mb-1 mt-2 text-[22px] font-bold">{businessName}</h1><div className="text-sm">Retail Point of Sale</div>
+      </svg>}
+      {(!appearance.loginCover || appearance.showBusinessName) && <>
+        <h1 className="mb-1 mt-2 text-[22px] font-bold">{businessName}</h1><div className="text-sm">Retail Point of Sale</div>
+      </>}
     </div>
     <div className="flex min-w-0 items-center justify-center p-4 sm:p-6">
       <form onSubmit={onSubmit} className="w-full max-w-[320px] rounded-xl border border-[#23304d] bg-[#111b31] p-4 shadow-[0_16px_48px_rgba(0,0,0,0.2)]">
-        <div className="mb-3 text-center"><h2 className="mb-1 text-[17px] font-bold">{businessName}</h2><small className="text-[#c5cee0]">Point of Sale — please log in</small></div>
+        <div className="mb-3 text-center">
+          {appearance.receiptLogo && <Image src={appearance.receiptLogo} alt="Business logo" width={220} height={appearance.receiptLogoHeight}
+            unoptimized className="mx-auto mb-2 max-h-20 max-w-full object-contain" style={{ height: appearance.receiptLogoHeight, objectFit: appearance.receiptLogoFit }} />}
+          <h2 className="mb-1 text-[17px] font-bold">{businessName}</h2><small className="text-[#c5cee0]">Point of Sale — please log in</small>
+        </div>
         <Field name="username" label="Username" value="" required autoComplete="username" placeholder="Enter your username" />
         <label className="mt-2 block"><span className={labelClass}>Password</span><span className="flex gap-1.5">
           <input name="password" type={showPassword ? "text" : "password"} className={`${inputClass} min-w-0 flex-1`} autoComplete="current-password" required />
@@ -534,8 +810,7 @@ function Stats({ items }: { items: [string, string][] }) {
 
 function POS({ products, shift, settings, busy, onError, onCharge }: {
   products: Product[]; shift: Shift | null; settings: Settings; busy: boolean; onError: (message: string) => void;
-  onCharge: (sale: { customer: Record<string, string>; items: { product_id: string; quantity: number; name?: string; price?: number }[]; discountType: string | null;
-    discountInput: number; payment: Payment; reference: string; amountPaid: number }) => Promise<boolean>;
+  onCharge: (sale: CheckoutSale) => Promise<boolean>;
 }) {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -742,22 +1017,117 @@ function Shift({ profile, shifts, sales, currentShift, busy, onOpen, onClose }: 
   </>;
 }
 
-function Sales({ sales, profiles, saleItems, settings }: {
-  sales: Sale[]; profiles: Profile[]; saleItems: SaleItem[]; settings: Settings;
+function ThermalReceiptModal({ sale, items, cashierName, settings, appearance, paperSize, afterCharge = false, onClose }: {
+  sale: Sale; items: SaleItem[]; cashierName: string; settings: Settings; appearance: AppearanceSettings;
+  paperSize: "58" | "80"; afterCharge?: boolean; onClose: () => void;
+}) {
+  const { printing, print } = usePrintRequest();
+  const narrow = paperSize === "58";
+  const groups = { T: 0, X: 0, Z: 0 };
+  for (const item of items) groups[item.tax_type] += Number(item.line_total);
+  const subtotal = Number(sale.subtotal);
+  const discountFactor = subtotal ? Number(sale.total) / subtotal : 1;
+  const vatRate = Number(settings.vat_rate);
+  const vatableGross = groups.T * discountFactor;
+  const vatableSales = Math.round((vatRate > 0 ? vatableGross / (1 + vatRate / 100) : vatableGross) * 100) / 100;
+  const exemptSales = Math.round(groups.X * discountFactor * 100) / 100;
+  const zeroRatedSales = Math.round(groups.Z * discountFactor * 100) / 100;
+  const totalSales = Math.round((vatableSales + exemptSales + zeroRatedSales) * 100) / 100;
+  const customer = sale.customer_snapshot ?? {};
+  const customerFields = [
+    { label: "Customer", value: customer.full_name },
+    { label: "Address", value: customer.address },
+    { label: "Contact", value: customer.contact },
+    { label: "TIN", value: customer.tin },
+    { label: "Business Style", value: customer.business_style },
+  ].filter(({ value }) => Boolean(value.trim()));
+  const pageSize = narrow ? "58mm" : "80mm";
+  const receiptWidth = narrow ? "48mm" : "72mm";
+  const pageRules = `@media print { @page { size: ${pageSize} auto; margin: 2mm; } .receipt-paper { width: ${receiptWidth} !important; } .receipt-print.receipt-thermal { width: 100% !important; max-width: 100% !important; padding: 0 !important; } }`;
+
+  return <div className="receipt-backdrop" role="presentation" onClick={event => {
+    if (!printing && event.target === event.currentTarget) onClose();
+  }}>
+    <div className={`receipt-print receipt-thermal ${narrow ? "receipt-thermal-58" : ""}`}
+      role="dialog" aria-modal="true" aria-labelledby={afterCharge ? "receipt-prompt-title" : undefined}
+      aria-label={afterCharge ? undefined : "Receipt preview"}>
+      <style>{pageRules}</style>
+      {afterCharge && <h2 id="receipt-prompt-title" className="print-hide mb-3 text-center text-base font-bold">
+        Sale recorded. Print this receipt?
+      </h2>}
+      <div className={`receipt-paper ${narrow ? "receipt-paper-58" : ""}`}>
+        {appearance.receiptLogo && <Image src={appearance.receiptLogo} alt="Business logo" width={300}
+          height={appearance.receiptLogoHeight} unoptimized className="receipt-paper-logo"
+          style={{ height: appearance.receiptLogoHeight, objectFit: appearance.receiptLogoFit }} />}
+        <b className="block text-center">{settings.business_name}</b>
+        {settings.address && <div className="text-center">{settings.address}</div>}
+        {settings.contact && <div className="text-center">{settings.contact}</div>}
+        {settings.vat_tin && <div className="text-center">VAT REG TIN: {settings.vat_tin}</div>}
+        {settings.min_number && <div className="text-center">MIN: {settings.min_number}</div>}
+        {settings.serial_number && <div className="text-center">SN: {settings.serial_number}</div>}
+        {settings.show_tin && settings.tin && <div className="text-center">TIN/BIR Reg. No.: {settings.tin}</div>}
+        <hr />
+        <div>SALES INVOICE No.: {sale.receipt_number}<br />{dateTime(sale.sold_at)}<br />Cashier: {cashierName}</div>
+        {customerFields.length > 0 && <><hr />{customerFields.map(({ label, value }) =>
+          <div key={label}>{label}: {value}</div>)}</>}
+        <hr />
+        <div className="receipt-paper-item-heading"><span>ITEM</span><span>PRICE</span></div>
+        {items.map((item, index) => <div className="receipt-paper-item" key={`${item.sale_id}-${item.product_id ?? index}`}>
+          <div>{item.product_name}</div>
+          {item.serial_number && <small>SN: {item.serial_number}</small>}
+          <div className="receipt-paper-row">
+            <span>{item.quantity} × {money(Number(item.unit_price))}</span>
+            <span>{money(Number(item.line_total))} {item.tax_type}</span>
+          </div>
+        </div>)}
+        <hr />
+        <div className="receipt-paper-row"><b>Total Qty</b><b>{items.reduce((sum, item) => sum + Number(item.quantity), 0)}</b></div>
+        <div className="receipt-paper-row"><span>Subtotal</span><span>{money(subtotal)}</span></div>
+        {Number(sale.discount_amount) > 0 && <div className="receipt-paper-row">
+          <span>Discount</span><span>-{money(Number(sale.discount_amount))}</span>
+        </div>}
+        <hr />
+        <div className="receipt-paper-row"><span>VATable (T)</span><span>{money(vatableSales)}</span></div>
+        <div className="receipt-paper-row"><span>VAT Exempt (X)</span><span>{money(exemptSales)}</span></div>
+        <div className="receipt-paper-row"><span>ZERO (Z)</span><span>{money(zeroRatedSales)}</span></div>
+        <div className="receipt-paper-row"><b>TOTAL SALES</b><b>{money(totalSales)}</b></div>
+        <div className="receipt-paper-row"><b>AMOUNT DUE</b><b>{money(Number(sale.total))}</b></div>
+        <hr />
+        <div className="receipt-paper-row">
+          <span>{sale.payment_method}{sale.payment_reference ? ` (${sale.payment_reference})` : ""}</span>
+          <span>{money(Number(sale.amount_paid))}</span>
+        </div>
+        {sale.payment_method === "Cash" && <div className="receipt-paper-row">
+          <span>Change</span><span>{money(Number(sale.change_amount))}</span>
+        </div>}
+        <hr />
+        {["Name", "PWD/Senior ID", "TIN", "Address", "Business Style", "Signature"].map(label =>
+          <div className="receipt-paper-signature" key={label}><span>{label}:</span><i /></div>)}
+        {settings.receipt_footer && <div className="mt-3 text-center">{settings.receipt_footer}</div>}
+        {appearance.receiptFooterText && <div className="text-center">{appearance.receiptFooterText}</div>}
+      </div>
+      <div className="receipt-actions">
+        <Button kind="ghost" onClick={onClose} disabled={printing}>{afterCharge ? "Skip" : "Close"}</Button>
+        <Button onClick={print} disabled={printing}>{printing ? "Printing…" : "🖨️ Print receipt"}</Button>
+      </div>
+    </div>
+  </div>;
+}
+
+function Sales({ sales, profiles, saleItems, settings, appearance }: {
+  sales: Sale[]; profiles: Profile[]; saleItems: SaleItem[]; settings: Settings; appearance: AppearanceSettings;
 }) {
   const [search, setSearch] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [method, setMethod] = useState("");
   const [printSelection, setPrintSelection] = useState<{ sale: Sale; format: "receipt" | "letter" } | null>(null);
+  const { printing, print: printSelectedSale } = usePrintRequest();
   const filtered = sales.filter(sale => `${sale.receipt_number} ${sale.payment_method} ${sale.customer_snapshot?.full_name ?? ""}`
     .toLowerCase().includes(search.toLowerCase()))
     .filter(sale => (!from || sale.sold_at.slice(0, 10) >= from) && (!to || sale.sold_at.slice(0, 10) <= to))
     .filter(sale => !method || sale.payment_method === method);
   const receiptItems = printSelection ? saleItems.filter(item => item.sale_id === printSelection.sale.id) : [];
-  const receiptSettings = printSelection?.format === "letter"
-    ? "@page { size: letter portrait; margin: 12.7mm; }"
-    : `@page { size: ${settings.paper_size === "58" ? "58mm" : "80mm"} auto; margin: 2mm; }`;
   return <>
     <Panel><h2 className="mb-2 text-[17px] font-bold">Sales history (latest {sales.length})</h2>
       <div className="mb-2 flex flex-wrap items-end gap-2">
@@ -780,23 +1150,34 @@ function Sales({ sales, profiles, saleItems, settings }: {
           </td></tr>)}
       </Table>
     </Panel>
-    {printSelection && <div className="receipt-backdrop" role="presentation" onClick={event => {
-      if (event.target === event.currentTarget) setPrintSelection(null);
+    {printSelection?.format === "receipt" && <ThermalReceiptModal sale={printSelection.sale} items={receiptItems}
+      cashierName={profiles.find(item => item.id === printSelection.sale.cashier_id)?.full_name ?? "Staff"}
+      settings={settings} appearance={appearance} paperSize={settings.paper_size === "58" ? "58" : "80"}
+      onClose={() => setPrintSelection(null)} />}
+    {printSelection?.format === "letter" && <div className="receipt-backdrop" role="presentation" onClick={event => {
+      if (!printing && event.target === event.currentTarget) setPrintSelection(null);
     }}>
-      <div className={`receipt-print ${printSelection.format === "letter" ? "receipt-letter" : "receipt-thermal"}`}>
-        <style>{`@media print { ${receiptSettings} }`}</style>
+      <div className="receipt-print receipt-letter" role="dialog" aria-modal="true" aria-label="Letter receipt preview">
+        <style>{"@media print { @page { size: letter portrait; margin: 12.7mm; } }"}</style>
+        {appearance.letterLogo
+          ? <div className="relative mx-auto mb-2 overflow-hidden"
+            style={{ width: appearance.letterLogoWidth, height: appearance.letterLogoHeight }}>
+            <Image src={appearance.letterLogo} alt="Business logo" fill unoptimized style={{
+              objectFit: appearance.letterLogoFit,
+              objectPosition: `${appearance.letterLogoX}% ${appearance.letterLogoY}%`,
+              transform: `scale(${appearance.letterLogoZoom / 100})`,
+              transformOrigin: `${appearance.letterLogoX}% ${appearance.letterLogoY}%`,
+            }} />
+          </div>
+          : appearance.receiptLogo && <Image src={appearance.receiptLogo} alt="Business logo" width={300}
+            height={appearance.receiptLogoHeight} unoptimized className="mx-auto mb-2 max-w-full object-contain"
+            style={{ height: appearance.receiptLogoHeight, objectFit: appearance.receiptLogoFit }} />}
         <h2 className="text-center text-base font-bold">{settings.business_name}</h2>
         {settings.address && <p className="text-center">{settings.address}</p>}
         {settings.contact && <p className="text-center">{settings.contact}</p>}
-        {settings.vat_tin && <p className="text-center">VAT REG TIN: {settings.vat_tin}</p>}
-        {settings.show_tin && settings.tin && <p className="text-center">TIN / BIR Reg. No.: {settings.tin}</p>}
-        {settings.min_number && <p className="text-center">MIN: {settings.min_number}</p>}
-        {settings.serial_number && <p className="text-center">SN: {settings.serial_number}</p>}
         <hr className="my-2 border-dashed border-black" />
         <p>Receipt: {printSelection.sale.receipt_number}<br />{dateTime(printSelection.sale.sold_at)}
           <br />Cashier: {profiles.find(item => item.id === printSelection.sale.cashier_id)?.full_name ?? "Staff"}</p>
-        {Object.entries(printSelection.sale.customer_snapshot ?? {}).filter(([, value]) => value).map(([key, value]) =>
-          <p key={key}>{key.replaceAll("_", " ")}: {value}</p>)}
         <table className="w-full border-collapse text-left text-xs">
           <thead><tr><th className="border-b border-black py-1">Item</th><th className="border-b border-black py-1 text-right">Qty</th>
             <th className="border-b border-black py-1 text-right">Price</th><th className="border-b border-black py-1 text-right">Amount</th></tr></thead>
@@ -816,9 +1197,13 @@ function Sales({ sales, profiles, saleItems, settings }: {
           {printSelection.sale.payment_method === "Cash" && <p>Change <b>{money(Number(printSelection.sale.change_amount))}</b></p>}
         </div>
         {settings.receipt_footer && <p className="mt-4 whitespace-pre-line text-center">{settings.receipt_footer}</p>}
+        {appearance.receiptFooterText && <p className="whitespace-pre-line text-center">{appearance.receiptFooterText}</p>}
+        {settings.letter_footer && <p className="mt-2 whitespace-pre-line text-center">{settings.letter_footer}</p>}
         <div className="receipt-actions">
-          <Button kind="ghost" onClick={() => setPrintSelection(null)}>Close</Button>{" "}
-          <Button onClick={() => window.print()}>🖨️ Print {printSelection.format === "letter" ? "letter" : "receipt"}</Button>
+          <Button kind="ghost" onClick={() => setPrintSelection(null)} disabled={printing}>Close</Button>
+          <Button onClick={printSelectedSale} disabled={printing}>
+            {printing ? "Printing…" : "🖨️ Print letter"}
+          </Button>
         </div>
       </div>
     </div>}
@@ -1183,12 +1568,37 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
   </>;
 }
 
-function Reports({ sales, saleItems, expenses, shifts, products, settings }: {
-  sales: Sale[]; saleItems: SaleItem[]; expenses: Expense[]; shifts: Shift[]; products: Product[]; settings: Settings;
+function Reports({ sales, saleItems, expenses, shifts, products, settings, profile }: {
+  sales: Sale[]; saleItems: SaleItem[]; expenses: Expense[]; shifts: Shift[]; products: Product[]; settings: Settings; profile: Profile | null;
 }) {
   const [from, setFrom] = useState(new Date().toISOString().slice(0, 10));
   const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly" | "yearly">("daily");
+  const [cashierId, setCashierId] = useState("");
+  const [cashierAccounts, setCashierAccounts] = useState<Profile[]>([]);
+  const [cashierLoading, setCashierLoading] = useState(true);
+  const [cashierLoadError, setCashierLoadError] = useState("");
+  const actorId = profile?.id ?? "";
+
+  useEffect(() => {
+    let active = true;
+    const loadCashiers = async () => {
+      try {
+        if (!actorId) throw new Error("Sign in first.");
+        const response = await fetch(`/api/users?actor_id=${encodeURIComponent(actorId)}`);
+        const result = await response.json() as { users?: Profile[]; error?: string };
+        if (!response.ok) throw new Error(result.error ?? "Unable to load cashier accounts.");
+        if (!Array.isArray(result.users)) throw new Error("The cashier account list was not returned.");
+        if (active) setCashierAccounts(result.users);
+      } catch (error) {
+        if (active) setCashierLoadError(errorMessage(error));
+      } finally {
+        if (active) setCashierLoading(false);
+      }
+    };
+    void loadCashiers();
+    return () => { active = false; };
+  }, [actorId]);
 
   function setReportPeriod(next: "daily" | "weekly" | "monthly" | "yearly") {
     const now = new Date();
@@ -1209,17 +1619,20 @@ function Reports({ sales, saleItems, expenses, shifts, products, settings }: {
     setFrom(formatDate(start));
     setTo(formatDate(end));
   }
-  const rangeSales = sales.filter(sale => sale.sold_at.slice(0, 10) >= from && sale.sold_at.slice(0, 10) <= to);
+  const rangeSales = sales.filter(sale => sale.sold_at.slice(0, 10) >= from && sale.sold_at.slice(0, 10) <= to
+    && (!cashierId || sale.cashier_id === cashierId));
   const total = rangeSales.reduce((sum, sale) => sum + Number(sale.total), 0);
   const discount = rangeSales.reduce((sum, sale) => sum + Number(sale.discount_amount), 0);
   const cost = rangeSales.reduce((sum, sale) => sum + saleItems.filter(item => item.sale_id === sale.id)
   .reduce((itemSum, item) => itemSum + Number(item.unit_cost) * item.quantity, 0), 0);
   const cash = rangeSales.filter(sale => sale.payment_method === "Cash").reduce((sum, sale) => sum + Number(sale.total), 0);
-  const expensesTotal = expenses.filter(expense => expense.incurred_at.slice(0, 10) >= from && expense.incurred_at.slice(0, 10) <= to)
+  const expensesTotal = expenses.filter(expense => expense.incurred_at.slice(0, 10) >= from && expense.incurred_at.slice(0, 10) <= to
+    && (!cashierId || expense.created_by === cashierId))
     .reduce((sum, expense) => sum + Number(expense.amount), 0);
   const lowStock = products.filter(product => !isServiceProduct(product) && product.stock <= settings.low_stock_threshold);
   const periodSaleIds = new Set(rangeSales.map(sale => sale.id));
   const byDay = new Map<string, { transactions: number; total: number }>();
+  const byHour = new Map<string, { transactions: number; gross: number; discount: number; cost: number }>();
   const byPayment = new Map<Payment, number>();
   const byItem = new Map<string, { quantity: number; amount: number }>();
   rangeSales.forEach(sale => {
@@ -1229,6 +1642,14 @@ function Reports({ sales, saleItems, expenses, shifts, products, settings }: {
     day.total += Number(sale.total);
     byDay.set(date, day);
     byPayment.set(sale.payment_method, (byPayment.get(sale.payment_method) ?? 0) + Number(sale.total));
+    const hourKey = `${String(new Date(sale.sold_at).getHours()).padStart(2, "0")}:00`;
+    const hour = byHour.get(hourKey) ?? { transactions: 0, gross: 0, discount: 0, cost: 0 };
+    hour.transactions += 1;
+    hour.gross += Number(sale.total) + Number(sale.discount_amount);
+    hour.discount += Number(sale.discount_amount);
+    hour.cost += saleItems.filter(item => item.sale_id === sale.id)
+      .reduce((itemSum, item) => itemSum + Number(item.unit_cost) * item.quantity, 0);
+    byHour.set(hourKey, hour);
   });
   saleItems.filter(item => periodSaleIds.has(item.sale_id)).forEach(item => {
     const summary = byItem.get(item.product_name) ?? { quantity: 0, amount: 0 };
@@ -1236,41 +1657,108 @@ function Reports({ sales, saleItems, expenses, shifts, products, settings }: {
     summary.amount += Number(item.line_total);
     byItem.set(item.product_name, summary);
   });
-  return <Panel className="report-print"><h2 className="mb-2 text-[17px] font-bold">{settings.business_name} — Sales Summary</h2>
-    <div className="print-hide mb-3 flex flex-wrap items-end gap-2"><Field label="From" type="date" value={from} onChange={value => { setPeriod("daily"); setFrom(value); }} />
+  const periodTitle = `${period[0].toUpperCase()}${period.slice(1)}`;
+  const dateLabel = from === to ? from : `${from} to ${to}`;
+  const today = localDateKey(new Date());
+  const validDailyRange = Boolean(from && to
+    && Number.isFinite(new Date(`${from}T00:00:00`).getTime())
+    && Number.isFinite(new Date(`${to}T00:00:00`).getTime()));
+
+  function shiftDailyRange(days: -1 | 1) {
+    if (!validDailyRange) return;
+    const nextFrom = new Date(`${from}T00:00:00`);
+    const nextTo = new Date(`${to}T00:00:00`);
+    nextFrom.setDate(nextFrom.getDate() + days);
+    nextTo.setDate(nextTo.getDate() + days);
+    const formattedTo = localDateKey(nextTo);
+    if (days > 0 && formattedTo > today) return;
+    setFrom(localDateKey(nextFrom));
+    setTo(formattedTo);
+  }
+
+  return <Panel className="report-print mx-auto !mb-0 w-full max-w-[1104px] !p-3">
+    <div className="print-hide mb-3 grid items-end gap-2 md:grid-cols-3">
+      <Field label="From" type="date" value={from} onChange={value => { setPeriod("daily"); setFrom(value); }} />
       <Field label="To" type="date" value={to} onChange={value => { setPeriod("daily"); setTo(value); }} />
+      <div className="min-w-[120px] flex-1">
+        <SelectField label="Cashier" value={cashierId} onChange={setCashierId} options={[
+          { value: "", label: "All cashiers" },
+          ...cashierAccounts.map(account => ({ value: account.id, label: `${account.full_name} (${account.username})` })),
+        ]} />
+        {cashierLoading && <p className="mb-0 mt-1 text-xs text-[#93a1bd]">Loading cashier accounts…</p>}
+        {cashierLoadError && <p role="alert" className="mb-0 mt-1 text-xs text-[#f87171]">Unable to load cashier accounts: {cashierLoadError}</p>}
+      </div>
+    </div>
+    <div className="print-hide mb-3 flex flex-wrap items-center gap-1">
       {(["daily", "weekly", "monthly", "yearly"] as const).map(option => <Button key={option} kind={period === option ? "primary" : "ghost"}
         onClick={() => setReportPeriod(option)} className="!px-3">{option[0].toUpperCase() + option.slice(1)}</Button>)}
-      <Button kind="ghost" onClick={() => window.print()}>🖨️ Print report</Button></div>
-    <Stats items={[["Transactions", String(rangeSales.length)], ["Gross sales", money(total + discount)], ["Discounts", money(discount)],
-      ["Net sales", money(total)], ["Cost of goods", money(cost)], ["Gross profit", money(total - cost)], ["Cash sales", money(cash)], ["Expenses", money(expensesTotal)]]} />
-    <div className="mt-3 grid gap-3 lg:grid-cols-3">
-      <Panel className="mb-0"><h3 className="mb-2 font-bold">Sales by day</h3>
-        <Table headings={["Date", "Transactions", "Net sales"]} empty="No sales in this period">
-          {[...byDay.entries()].sort(([first], [second]) => first.localeCompare(second)).map(([date, summary]) =>
-            <tr key={date}><td>{date}</td><td>{summary.transactions}</td><td>{money(summary.total)}</td></tr>)}
-        </Table>
-      </Panel>
-      <Panel className="mb-0"><h3 className="mb-2 font-bold">By payment method</h3>
+      {period === "daily" && <>
+        <Button kind="ghost" onClick={() => shiftDailyRange(-1)} disabled={!validDailyRange} aria-label="Show previous day">
+          ← Previous day
+        </Button>
+        <Button kind="ghost" onClick={() => shiftDailyRange(1)} disabled={!validDailyRange || to >= today} aria-label="Show next day">
+          Next day →
+        </Button>
+      </>}
+      <Button kind="ghost" onClick={() => window.print()}>🖨️ Print report</Button>
+    </div>
+    <div className="mb-3 text-center">
+      <h2 className="mb-1 text-[17px] font-bold">{settings.business_name} – {periodTitle} Sales Summary Report</h2>
+      <p className="m-0 text-xs text-[#c5d0e7]">{dateLabel}</p>
+    </div>
+    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-8">
+      {[
+        ["Transactions", String(rangeSales.length)], ["Gross sales", money(total + discount)], ["Discounts", money(discount)],
+        ["Net sales", money(total)], ["Cost of goods", money(cost)], ["Gross profit", money(total - cost)],
+        ["Cash sales", money(cash)], ["Expenses", money(expensesTotal)],
+      ].map(([name, value]) => <div key={name} className="min-w-0 rounded-[10px] bg-[#0a1120] p-2 text-xs">
+        {name}<b className="block text-base">{value}</b>
+      </div>)}
+    </div>
+    <h3 className="mb-1 mt-2 font-bold">Summary by hour</h3>
+    <Table headings={["Hour", "Trans.", "Gross", "Discounts", "Net sales", "Cost", "Profit"]} empty="No sales in this period">
+      {rangeSales.length === 0 && <tr><td colSpan={7}>No sales in this period</td></tr>}
+      {[...byHour.entries()].sort(([first], [second]) => first.localeCompare(second)).map(([hour, summary]) =>
+        <tr key={hour}><td>{hour}</td><td>{summary.transactions}</td><td>{money(summary.gross)}</td><td>{money(summary.discount)}</td>
+          <td>{money(summary.gross - summary.discount)}</td><td>{money(summary.cost)}</td><td>{money(summary.gross - summary.discount - summary.cost)}</td></tr>)}
+      <tr className="font-bold"><td>TOTAL</td><td>{rangeSales.length}</td><td>{money(total + discount)}</td><td>{money(discount)}</td>
+        <td>{money(total)}</td><td>{money(cost)}</td><td>{money(total - cost)}</td></tr>
+    </Table>
+    <div className="mt-2 flex flex-col gap-3">
+      <section><h3 className="mb-1 font-bold">By payment method</h3>
         <Table headings={["Method", "Amount"]} empty="No sales in this period">
           {[...byPayment.entries()].map(([paymentMethod, amount]) =>
             <tr key={paymentMethod}><td>{paymentMethod}</td><td>{money(amount)}</td></tr>)}
         </Table>
-      </Panel>
-      <Panel className="mb-0"><h3 className="mb-2 font-bold">Items sold</h3>
-        <Table headings={["Item", "Qty", "Amount"]} empty="No items sold">
-          {[...byItem.entries()].sort(([, first], [, second]) => second.amount - first.amount).map(([name, summary]) =>
-            <tr key={name}><td>{name}</td><td>{summary.quantity}</td><td>{money(summary.amount)}</td></tr>)}
+      </section>
+      <section className="w-full min-w-0"><h3 className="mb-1 font-bold">Sales by day</h3>
+        <Table headings={["Date", "Transactions", "Net sales"]}
+          empty={period === "daily"
+            ? `No sales recorded on ${from}. Use Previous day to check earlier sales.`
+            : `No sales recorded from ${from} to ${to}.`}
+          scrollable={false} className="table-fixed">
+          {[...byDay.entries()].sort(([first], [second]) => first.localeCompare(second)).map(([date, summary]) =>
+            <tr key={date}><td>{date}</td><td>{summary.transactions}</td><td>{money(summary.total)}</td></tr>)}
         </Table>
-      </Panel>
+      </section>
     </div>
-    <h3 className="mb-2 mt-4 font-bold">Sales</h3><Table headings={["Date", "Receipt", "Method", "Total"]} empty="No sales in this period">
+    <h3 className="mb-1 mt-3 font-bold">Items sold</h3>
+    <Table headings={["Item", "Qty", "Amount"]} empty="No items sold">
+      {[...byItem.entries()].sort(([, first], [, second]) => second.amount - first.amount).map(([name, summary]) =>
+        <tr key={name}><td>{name}</td><td>{summary.quantity}</td><td>{money(summary.amount)}</td></tr>)}
+    </Table>
+    <h3 className="mb-1 mt-3 font-bold">Sales</h3><Table headings={["Date", "Receipt", "Method", "Total"]} empty="No sales in this period">
       {rangeSales.map(sale => <tr key={sale.id}><td>{dateTime(sale.sold_at)}</td><td>{sale.receipt_number}</td><td>{sale.payment_method}</td><td>{money(Number(sale.total))}</td></tr>)}
     </Table>
-    <h3 className="mb-2 mt-4 font-bold">Low stock ({settings.low_stock_threshold} or less)</h3>
+    <h3 className="mb-1 mt-3 font-bold">Low stock ({settings.low_stock_threshold} or less)</h3>
     <Table headings={["Item", "Barcode", "Stock"]} empty="No low-stock items">{lowStock.map(product =>
       <tr key={product.id}><td>{product.name}</td><td>{product.barcode}</td><td>{product.stock}</td></tr>)}</Table>
-    <p className="text-xs text-[#93a1bd]">Report totals use the latest 1,000 sales loaded from Supabase.</p>
+    <div className="mt-8 grid grid-cols-2 gap-5">
+      <div className="border-t border-[#23304d] pt-1.5">Prepared by<br /><span className="text-xs text-[#93a1bd]">{profile?.full_name ?? ""}</span></div>
+      <div className="border-t border-[#23304d] pt-1.5">Checked / Approved by</div>
+    </div>
+    <p className="mb-0 mt-3 text-xs text-[#93a1bd]">Report period: {dateLabel}</p>
+    <p className="mb-0 mt-1 text-xs text-[#93a1bd]">Report totals use the latest 1,000 sales loaded from Supabase.</p>
     <span className="sr-only">{shifts.length} shifts loaded</span>
   </Panel>;
 }
@@ -1360,34 +1848,286 @@ function Users({ currentUser, busy }: { currentUser: Profile | null; busy: boole
   </Panel></>;
 }
 
-function SettingsPanel({ settings, canManage, busy, onSave }: {
-  settings: Settings; canManage: boolean; busy: boolean; onSave: (settings: Settings) => Promise<void>;
+function RangeSetting({ label, value, min, max, suffix = "", onChange }: {
+  label: string; value: number; min: number; max: number; suffix?: string; onChange: (value: number) => void;
+}) {
+  return <label className="block min-w-[180px] flex-1">
+    <span className={labelClass}>{label}: {value}{suffix}</span>
+    <input className="w-full accent-[#2dd4bf]" type="range" min={min} max={max} value={value}
+      onChange={event => onChange(Number(event.target.value))} />
+  </label>;
+}
+
+function SettingsPanel({ settings, appearance, appearanceError, canManage, busy, drawerConnected, onSave, onConnectDrawer, onTestDrawer }: {
+  settings: Settings; appearance: AppearanceSettings; appearanceError: string; canManage: boolean; busy: boolean; drawerConnected: boolean;
+  onSave: (settings: Settings) => Promise<boolean>; onConnectDrawer: () => Promise<boolean>; onTestDrawer: () => Promise<boolean>;
 }) {
   const [values, setValues] = useState(settings);
+  const [appearanceValues, setAppearanceValues] = useState(appearance);
+  const [formError, setFormError] = useState("");
+  const [imageError, setImageError] = useState("");
+  const [previewLetter, setPreviewLetter] = useState(false);
+
   function update(key: keyof Settings, value: string | number | boolean) {
     setValues(current => ({ ...current, [key]: value }));
   }
-  return <Panel><h2 className="mb-2 text-[17px] font-bold">Company &amp; receipt settings</h2>
-    {!canManage && <p>Only administrators can change these settings.</p>}
-    <form onSubmit={event => { event.preventDefault(); void onSave(values); }} className="space-y-2">
-      <div className="flex flex-wrap gap-2"><Field label="Business name" value={values.business_name} onChange={value => update("business_name", value)} required />
-        <Field label="Address" value={values.address ?? ""} onChange={value => update("address", value)} />
-        <Field label="Contact" value={values.contact ?? ""} onChange={value => update("contact", value)} /></div>
-      <div className="flex flex-wrap gap-2"><Field label="VAT REG TIN" value={values.vat_tin ?? ""} onChange={value => update("vat_tin", value)} />
-        <Field label="MIN" value={values.min_number ?? ""} onChange={value => update("min_number", value)} />
-        <Field label="Serial No." value={values.serial_number ?? ""} onChange={value => update("serial_number", value)} />
-        <Field label="TIN / BIR Reg. No." value={values.tin ?? ""} onChange={value => update("tin", value)} /></div>
-      <div className="flex flex-wrap gap-2"><Field label="VAT %" type="number" min={0} max={100} step={0.01} value={values.vat_rate} onChange={value => update("vat_rate", Number(value))} />
-        <Field label="Low stock threshold" type="number" min={0} value={values.low_stock_threshold} onChange={value => update("low_stock_threshold", Number(value))} />
-        <SelectField label="Receipt paper size" value={values.paper_size} onChange={value => update("paper_size", value)} options={[
-          { value: "80", label: "80mm" }, { value: "58", label: "58mm" }, { value: "L", label: "Letter" },
-        ]} /></div>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={values.show_tin} onChange={event => update("show_tin", event.target.checked)} /> Print TIN on receipts</label>
-      <label className="block"><span className={labelClass}>Receipt footer</span><textarea className={`${inputClass} w-full`} rows={3} value={values.receipt_footer ?? ""} onChange={event => update("receipt_footer", event.target.value)} /></label>
-      <label className="block"><span className={labelClass}>Letter print footer</span><textarea className={`${inputClass} w-full`} rows={3} value={values.letter_footer ?? ""} onChange={event => update("letter_footer", event.target.value)} /></label>
-      {canManage && <Button type="submit" disabled={busy}>Save settings</Button>}
-    </form>
-  </Panel>;
+  function updateAppearance(key: keyof AppearanceSettings, value: string | number | boolean) {
+    setAppearanceValues(current => ({ ...current, [key]: value }));
+  }
+  async function uploadImage(file: File | undefined, key: "receiptLogo" | "letterLogo" | "loginCover") {
+    if (!file) return;
+    try {
+      const cover = key === "loginCover";
+      const data = await resizeSettingImage(file, cover ? 1920 : key === "letterLogo" ? 600 : 400,
+        cover ? 1_500_000 : key === "letterLogo" ? 1_000_000 : 700_000, cover ? "image/jpeg" : "image/png");
+      setAppearanceValues(current => ({ ...current, [key]: data }));
+      setImageError("");
+    } catch (error) {
+      setImageError(errorMessage(error));
+    }
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError("");
+    let previous: string | null;
+    try {
+      previous = window.localStorage.getItem(appearanceStorageKey);
+      saveAppearanceSnapshot(appearanceValues);
+    } catch (error) {
+      setFormError(`Appearance settings could not be saved: ${errorMessage(error)}`);
+      return;
+    }
+
+    const saved = await onSave(values);
+    if (!saved) {
+      try {
+        if (previous === null) window.localStorage.removeItem(appearanceStorageKey);
+        else window.localStorage.setItem(appearanceStorageKey, previous);
+        window.dispatchEvent(new Event(appearanceChangeEvent));
+      } catch (error) {
+        setFormError(`Settings were not saved, and local appearance settings could not be restored: ${errorMessage(error)}`);
+      }
+    }
+  }
+
+  const fitOptions = [
+    { value: "contain", label: "Show whole image" },
+    { value: "cover", label: "Fill area and crop edges" },
+    { value: "fill", label: "Stretch to fill" },
+  ];
+  const letterLogoStyle = {
+    objectFit: appearanceValues.letterLogoFit,
+    objectPosition: `${appearanceValues.letterLogoX}% ${appearanceValues.letterLogoY}%`,
+    transform: `scale(${appearanceValues.letterLogoZoom / 100})`,
+    transformOrigin: `${appearanceValues.letterLogoX}% ${appearanceValues.letterLogoY}%`,
+  } as const;
+  const coverStyle = {
+    objectFit: appearanceValues.loginCoverFit,
+    objectPosition: `${appearanceValues.loginCoverX}% ${appearanceValues.loginCoverY}%`,
+    transform: `scale(${appearanceValues.loginCoverZoom / 100})`,
+    transformOrigin: `${appearanceValues.loginCoverX}% ${appearanceValues.loginCoverY}%`,
+  } as const;
+
+  return <>
+    <Panel className="mx-auto w-full max-w-[1104px]">
+      <h2 className="mb-1 text-[17px] font-bold">Company &amp; receipt settings</h2>
+      <p className="mb-3 text-xs text-[#93a1bd]">Update your business details, receipts, print layout, and connected cash drawer.</p>
+      {!canManage && <p role="alert" className="mb-3 text-[#f87171]">Only administrators can change these settings.</p>}
+      {appearanceError && <p role="alert" className="mb-3 rounded-lg border border-[#f87171]/40 bg-[#f87171]/10 p-2 text-[#f87171]">{appearanceError}</p>}
+      {formError && <p role="alert" className="mb-3 rounded-lg border border-[#f87171]/40 bg-[#f87171]/10 p-2 text-[#f87171]">{formError}</p>}
+      {imageError && <p role="alert" className="mb-3 rounded-lg border border-[#f87171]/40 bg-[#f87171]/10 p-2 text-[#f87171]">{imageError}</p>}
+      <form onSubmit={event => void submit(event)} className="space-y-3">
+        <fieldset disabled={!canManage || busy} className="space-y-3 border-0 p-0 disabled:opacity-70">
+          <section className="rounded-lg border border-[#23304d] bg-[#0a1120]/50 p-3">
+            <h3 className="mb-1 mt-0 font-bold">Business information</h3>
+            <p className="mb-2 text-xs text-[#93a1bd]">These details appear on receipts and printed reports.</p>
+            <div className="flex flex-wrap gap-2">
+              <Field label="Business name" value={values.business_name} onChange={value => update("business_name", value)} required />
+              <Field label="Business address" value={values.address ?? ""} onChange={value => update("address", value)} />
+              <Field label="Contact number" value={values.contact ?? ""} onChange={value => update("contact", value)} />
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Field label="VAT registration TIN" value={values.vat_tin ?? ""} onChange={value => update("vat_tin", value)} />
+              <Field label="Machine identification number (MIN)" value={values.min_number ?? ""} onChange={value => update("min_number", value)} />
+              <Field label="Machine serial number" value={values.serial_number ?? ""} onChange={value => update("serial_number", value)} />
+              <Field label="TIN / BIR registration number" value={values.tin ?? ""} onChange={value => update("tin", value)} />
+            </div>
+          </section>
+
+          <section className="rounded-lg border border-[#23304d] bg-[#0a1120]/50 p-3">
+            <h3 className="mb-1 mt-0 font-bold">Tax, stock alerts &amp; receipt paper</h3>
+            <p className="mb-2 text-xs text-[#93a1bd]">Tax and stock values are used by the existing checkout and inventory workflows.</p>
+            <div className="flex flex-wrap gap-2">
+              <Field label="VAT rate (%)" type="number" min={0} max={100} step={0.01} value={values.vat_rate}
+                onChange={value => update("vat_rate", Number(value))} />
+              <Field label="Low-stock alert at or below" type="number" min={0} value={values.low_stock_threshold}
+                onChange={value => update("low_stock_threshold", Number(value))} />
+              <SelectField label="Receipt paper size" value={values.paper_size} onChange={value => update("paper_size", value)} options={[
+                { value: "80", label: "80 mm thermal (72 mm print width)" }, { value: "58", label: "58 mm thermal" }, { value: "L", label: "Letter (8.5 × 11 in)" },
+              ]} />
+            </div>
+            <label className="mt-3 flex items-start gap-2 text-sm text-[#e8edf8]">
+              <input type="checkbox" className="mt-0.5 accent-[#2dd4bf]" checked={values.show_tin}
+                onChange={event => update("show_tin", event.target.checked)} />
+              <span><b>Print TIN on receipts</b><small className="mt-0.5 block text-xs text-[#93a1bd]">Include the TIN / BIR registration number when one is entered above.</small></span>
+            </label>
+            <label className="mt-2 block"><span className={labelClass}>Receipt footer</span>
+              <textarea className={`${inputClass} w-full`} rows={2} value={values.receipt_footer ?? ""}
+                onChange={event => update("receipt_footer", event.target.value)} placeholder="Thank you for shopping with us!" />
+            </label>
+            <label className="mt-2 block"><span className={labelClass}>Additional receipt text</span>
+              <textarea className={`${inputClass} w-full`} rows={3} value={appearanceValues.receiptFooterText}
+                onChange={event => updateAppearance("receiptFooterText", event.target.value)}
+                placeholder="One line per row, printed below the receipt footer" />
+            </label>
+          </section>
+
+          <section className="rounded-lg border border-[#23304d] bg-[#0a1120]/50 p-3">
+            <h3 className="mb-1 mt-0 font-bold">Receipt logo</h3>
+            <p className="mb-2 text-xs text-[#93a1bd]">Upload a small image to identify the business on login and printed receipts.</p>
+            <label className="block max-w-[420px]"><span className={labelClass}>Choose logo image</span>
+              <input className={`${inputClass} w-full`} type="file" accept="image/*" aria-label="Upload receipt logo"
+                onChange={event => { void uploadImage(event.target.files?.[0], "receiptLogo"); event.target.value = ""; }} />
+            </label>
+            {appearanceValues.receiptLogo && <div className="mt-2 flex flex-wrap items-center gap-3">
+              <div className="flex h-[100px] w-[300px] items-center justify-center overflow-hidden rounded-lg border border-[#23304d] bg-white p-2">
+                <Image src={appearanceValues.receiptLogo} alt="Receipt logo preview" width={300} height={100} unoptimized
+                  className="max-h-full max-w-full" style={{ height: appearanceValues.receiptLogoHeight, width: "100%", objectFit: appearanceValues.receiptLogoFit }} />
+              </div>
+              <Button kind="ghost" onClick={() => updateAppearance("receiptLogo", "")}>Remove logo</Button>
+            </div>}
+            <div className="mt-2 flex flex-wrap gap-2">
+              <SelectField label="Logo fit" value={appearanceValues.receiptLogoFit} onChange={value => updateAppearance("receiptLogoFit", value)} options={fitOptions} />
+              <RangeSetting label="Logo height on receipt" value={appearanceValues.receiptLogoHeight} min={30} max={140} suffix=" px"
+                onChange={value => updateAppearance("receiptLogoHeight", value)} />
+            </div>
+          </section>
+
+          <section className="rounded-lg border border-[#23304d] bg-[#0a1120]/50 p-3">
+            <h3 className="mb-1 mt-0 font-bold">Letter-size printing</h3>
+            <p className="mb-2 text-xs text-[#93a1bd]">Customize the logo and footer used when printing a sale as an 8.5 × 11 inch letter.</p>
+            <label className="block max-w-[420px]"><span className={labelClass}>Choose letter-print logo</span>
+              <input className={`${inputClass} w-full`} type="file" accept="image/*" aria-label="Upload letter print logo"
+                onChange={event => { void uploadImage(event.target.files?.[0], "letterLogo"); event.target.value = ""; }} />
+            </label>
+            {appearanceValues.letterLogo && <div className="mt-2 flex flex-wrap items-center gap-3">
+              <div className="relative overflow-hidden rounded-lg border border-[#23304d] bg-white"
+                style={{ width: appearanceValues.letterLogoWidth, height: appearanceValues.letterLogoHeight }}>
+                <Image src={appearanceValues.letterLogo} alt="Letter logo preview" fill unoptimized style={letterLogoStyle} />
+              </div>
+              <Button kind="ghost" onClick={() => updateAppearance("letterLogo", "")}>Remove letter logo</Button>
+            </div>}
+            <div className="mt-2 flex flex-wrap gap-2">
+              <RangeSetting label="Logo width" value={appearanceValues.letterLogoWidth} min={40} max={500} suffix=" px"
+                onChange={value => updateAppearance("letterLogoWidth", value)} />
+              <RangeSetting label="Logo height" value={appearanceValues.letterLogoHeight} min={20} max={250} suffix=" px"
+                onChange={value => updateAppearance("letterLogoHeight", value)} />
+              <SelectField label="Logo fit" value={appearanceValues.letterLogoFit} onChange={value => updateAppearance("letterLogoFit", value)} options={fitOptions} />
+              <RangeSetting label="Zoom" value={appearanceValues.letterLogoZoom} min={100} max={400} suffix="%"
+                onChange={value => updateAppearance("letterLogoZoom", value)} />
+              <RangeSetting label="Crop left / right" value={appearanceValues.letterLogoX} min={0} max={100} suffix="%"
+                onChange={value => updateAppearance("letterLogoX", value)} />
+              <RangeSetting label="Crop up / down" value={appearanceValues.letterLogoY} min={0} max={100} suffix="%"
+                onChange={value => updateAppearance("letterLogoY", value)} />
+            </div>
+            <label className="mt-2 block"><span className={labelClass}>Letter-print footer</span>
+              <textarea className={`${inputClass} w-full`} rows={3} value={values.letter_footer ?? ""}
+                onChange={event => update("letter_footer", event.target.value)}
+                placeholder={"Thank you for your purchase!\\nThis serves as your official receipt."} />
+            </label>
+            <Button kind="ghost" className="mt-2" onClick={() => setPreviewLetter(true)}>Preview sample letter print</Button>
+          </section>
+
+          <section className="rounded-lg border border-[#23304d] bg-[#0a1120]/50 p-3">
+            <h3 className="mb-1 mt-0 font-bold">Cash drawer &amp; printer</h3>
+            <p className="mb-2 text-xs text-[#93a1bd]">Barcode scanners type directly into the POS. A serial cash drawer requires Chrome or Edge and a connected compatible printer/drawer.</p>
+            <label className="flex items-start gap-2 text-sm text-[#e8edf8]">
+              <input type="checkbox" className="mt-0.5 accent-[#2dd4bf]" checked={appearanceValues.openDrawerOnCash}
+                onChange={event => updateAppearance("openDrawerOnCash", event.target.checked)} />
+              <span><b>Open cash drawer after cash sales</b><small className="mt-0.5 block text-xs text-[#93a1bd]">Requires a connected serial drawer, or enable “open drawer on print” in the printer driver.</small></span>
+            </label>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button kind="ghost" disabled={busy} onClick={() => void onConnectDrawer()}>
+                {drawerConnected ? "Reconnect drawer / printer" : "Connect drawer / printer"}
+              </Button>
+              <Button kind="ghost" disabled={busy || !drawerConnected} onClick={() => void onTestDrawer()}>Test open drawer</Button>
+              <span role="status" className="text-xs text-[#93a1bd]">{drawerConnected ? "Device connected for this session." : "No serial device connected."}</span>
+            </div>
+          </section>
+
+          <section className="rounded-lg border border-[#23304d] bg-[#0a1120]/50 p-3">
+            <h3 className="mb-1 mt-0 font-bold">Login cover image</h3>
+            <p className="mb-2 text-xs text-[#93a1bd]">Add a cover image to the welcome screen. Use the controls to size and position it.</p>
+            <label className="block max-w-[420px]"><span className={labelClass}>Choose login cover image</span>
+              <input className={`${inputClass} w-full`} type="file" accept="image/*" aria-label="Upload login cover image"
+                onChange={event => { void uploadImage(event.target.files?.[0], "loginCover"); event.target.value = ""; }} />
+            </label>
+            {appearanceValues.loginCover && <div className="mt-2 flex flex-wrap items-center gap-3">
+              <div className="relative max-h-[360px] max-w-full overflow-hidden rounded-lg border border-[#23304d] bg-[#111b31]"
+                style={{ width: Math.min(appearanceValues.loginCoverWidth, 720), height: Math.min(appearanceValues.loginCoverHeight, 360) }}>
+                <Image src={appearanceValues.loginCover} alt="Login cover preview" fill unoptimized style={coverStyle} />
+              </div>
+              <Button kind="ghost" onClick={() => updateAppearance("loginCover", "")}>Remove cover image</Button>
+            </div>}
+            <div className="mt-2 flex flex-wrap gap-2">
+              <RangeSetting label="Cover width" value={appearanceValues.loginCoverWidth} min={100} max={1920} suffix=" px"
+                onChange={value => updateAppearance("loginCoverWidth", value)} />
+              <RangeSetting label="Cover height" value={appearanceValues.loginCoverHeight} min={100} max={1080} suffix=" px"
+                onChange={value => updateAppearance("loginCoverHeight", value)} />
+              <SelectField label="Cover fit" value={appearanceValues.loginCoverFit} onChange={value => updateAppearance("loginCoverFit", value)} options={fitOptions} />
+              <RangeSetting label="Zoom" value={appearanceValues.loginCoverZoom} min={100} max={400} suffix="%"
+                onChange={value => updateAppearance("loginCoverZoom", value)} />
+              <RangeSetting label="Crop left / right" value={appearanceValues.loginCoverX} min={0} max={100} suffix="%"
+                onChange={value => updateAppearance("loginCoverX", value)} />
+              <RangeSetting label="Crop up / down" value={appearanceValues.loginCoverY} min={0} max={100} suffix="%"
+                onChange={value => updateAppearance("loginCoverY", value)} />
+            </div>
+            <label className="mt-2 flex items-start gap-2 text-sm text-[#e8edf8]">
+              <input type="checkbox" className="mt-0.5 accent-[#2dd4bf]" checked={appearanceValues.showBusinessName}
+                onChange={event => updateAppearance("showBusinessName", event.target.checked)} />
+              <span><b>Show business name under the cover</b><small className="mt-0.5 block text-xs text-[#93a1bd]">Turn this off when the cover image already includes your business name.</small></span>
+            </label>
+            <div className="mt-2 flex gap-2">
+              <Button kind="ghost" onClick={() => setAppearanceValues(current => ({ ...current, loginCoverWidth: 1920, loginCoverHeight: 1080 }))}>Use Full HD size (1920 × 1080)</Button>
+              <Button kind="ghost" onClick={() => setAppearanceValues(current => ({ ...current, loginCoverZoom: 100, loginCoverX: 50, loginCoverY: 50 }))}>Reset crop</Button>
+            </div>
+          </section>
+        </fieldset>
+        {canManage && <Button type="submit" disabled={busy}>Save all settings</Button>}
+      </form>
+    </Panel>
+    {previewLetter && <div className="receipt-backdrop" role="presentation" onClick={event => {
+      if (event.target === event.currentTarget) setPreviewLetter(false);
+    }}>
+      <div className="receipt-print receipt-letter">
+        <style>{"@media print { @page { size: letter portrait; margin: 12.7mm; } }"}</style>
+        {appearanceValues.letterLogo
+          ? <div className="relative mx-auto mb-2 overflow-hidden" style={{ width: appearanceValues.letterLogoWidth, height: appearanceValues.letterLogoHeight }}>
+            <Image src={appearanceValues.letterLogo} alt="Letter logo" fill unoptimized style={letterLogoStyle} />
+          </div>
+          : appearanceValues.receiptLogo && <Image src={appearanceValues.receiptLogo} alt="Business logo" width={300}
+            height={appearanceValues.receiptLogoHeight} unoptimized className="mx-auto mb-2 object-contain"
+            style={{ height: appearanceValues.receiptLogoHeight, objectFit: appearanceValues.receiptLogoFit }} />}
+        <h2 className="text-center text-base font-bold">{values.business_name}</h2>
+        {values.address && <p className="text-center">{values.address}</p>}
+        {values.contact && <p className="text-center">{values.contact}</p>}
+        <hr className="my-2 border-dashed border-black" />
+        <p>Receipt: SAMPLE-0001<br />{new Date().toLocaleString()}<br />Cashier: Sample cashier</p>
+        <table className="w-full border-collapse text-left text-xs">
+          <thead><tr><th className="border-b border-black py-1">Item</th><th className="border-b border-black py-1 text-right">Qty</th>
+            <th className="border-b border-black py-1 text-right">Price</th><th className="border-b border-black py-1 text-right">Amount</th></tr></thead>
+          <tbody><tr><td className="border-b border-black py-1">Sample item</td><td className="border-b border-black py-1 text-right">2</td>
+            <td className="border-b border-black py-1 text-right">{money(150)}</td><td className="border-b border-black py-1 text-right">{money(300)}</td></tr></tbody>
+        </table>
+        <div className="receipt-totals"><p>Subtotal <b>{money(300)}</b></p><p className="text-base">AMOUNT DUE <b>{money(300)}</b></p><p>Cash <b>{money(300)}</b></p></div>
+        {values.letter_footer && <p className="mt-4 whitespace-pre-line text-center">{values.letter_footer}</p>}
+        <div className="receipt-actions">
+          <Button kind="ghost" onClick={() => setPreviewLetter(false)}>Close preview</Button>
+          <Button onClick={() => window.print()}>🖨️ Print sample letter</Button>
+        </div>
+      </div>
+    </div>}
+  </>;
 }
 
 function Backup({ supabase, role }: { supabase: ReturnType<typeof getSupabaseBrowserClient> | null; role: Role }) {

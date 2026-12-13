@@ -77,6 +77,70 @@ body {
   max-width: 80mm;
 }
 
+.receipt-print.receipt-thermal {
+  width: calc(72mm + 40px);
+  max-width: calc(100vw - 24px);
+}
+
+.receipt-print.receipt-thermal.receipt-thermal-58 {
+  width: calc(48mm + 40px);
+}
+
+.receipt-paper {
+  width: 72mm;
+  max-width: 100%;
+  margin: 0 auto;
+  color: #000;
+  font: 12px/1.35 monospace;
+  overflow-wrap: anywhere;
+}
+
+.receipt-paper-58 {
+  width: 48mm;
+  font-size: 10px;
+}
+
+.receipt-paper hr {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px dashed #000;
+}
+
+.receipt-paper-row,
+.receipt-paper-item-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.receipt-paper-item-heading {
+  font-weight: 700;
+}
+
+.receipt-paper-item {
+  margin-top: 4px;
+}
+
+.receipt-paper-signature {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  margin-top: 12px;
+  white-space: nowrap;
+}
+
+.receipt-paper-signature i {
+  flex: 1;
+  height: 14px;
+  border-bottom: 1px solid #000;
+}
+
+.receipt-paper-logo {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto 6px;
+}
+
 .receipt-letter {
   max-width: 7.5in;
 }
