@@ -53,6 +53,7 @@ type DrawerPort = {
 };
 type WebSerialApi = { requestPort: () => Promise<DrawerPort> };
 type CartLine = { product: Product; quantity: number; name: string; price: number };
+type CustomerDraft = { full_name: string; address: string; contact: string; tin: string; business_style: string };
 type Notice = { kind: "error" | "success"; text: string };
 
 const tabs: { id: View; label: string }[] = [
@@ -221,12 +222,12 @@ function SelectField({ label, value, onChange, options }: {
   </label>;
 }
 
-function Button({ children, onClick, kind = "primary", disabled = false, type = "button", className = "" }: {
+function Button({ children, onClick, kind = "primary", disabled = false, type = "button", className = "", ariaLabel }: {
   children: ReactNode; onClick?: () => void; kind?: "primary" | "ghost" | "danger"; disabled?: boolean; type?: "button" | "submit";
-  className?: string;
+  className?: string; ariaLabel?: string;
 }) {
   return <button type={type} onClick={onClick} disabled={disabled}
-    className={`${kind === "ghost" ? ghostClass : buttonClass} ${kind === "danger" ? "!bg-[#b42318]" : ""} ${className}`}>{children}</button>;
+    aria-label={ariaLabel} className={`${kind === "ghost" ? ghostClass : buttonClass} ${kind === "danger" ? "!bg-[#b42318]" : ""} ${className}`}>{children}</button>;
 }
 
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -372,6 +373,7 @@ export default function POSApp() {
   }, [refresh, supabase]);
 
   const currentShift = shifts.find(shift => shift.cashier_id === profile?.id && !shift.closed_at) ?? null;
+  const posProfileId = profile?.id ?? "signed-out";
   const businessName = settings.business_name || "PROACTIVE COMPUTER TRADING";
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
@@ -541,7 +543,7 @@ export default function POSApp() {
         if (error) throw error;
         await reload();
       }, "Expense recorded.")} />,
-    pos: <POS products={products} shift={currentShift} settings={settings} busy={busy}
+    pos: <POS key={posProfileId} profileId={posProfileId} products={products} shift={currentShift} settings={settings} busy={busy}
       onError={message => setNotice({ kind: "error", text: message })} onCharge={chargeSale} />,
     shift: <Shift profile={profile} shifts={shifts} sales={sales} currentShift={currentShift} busy={busy}
       onOpen={openingCash => runAction(async () => {
@@ -566,9 +568,26 @@ export default function POSApp() {
         await reload();
       }, "Product saved.")}
       onUpdate={(productId, product) => runAction(async () => {
-        if (!supabase) throw new Error("Sign in first.");
-        const { error } = await supabase.from("products").update(product).eq("id", productId);
+        if (!supabase || !profile) throw new Error("Sign in first.");
+        const existingProduct = products.find(item => item.id === productId);
+        if (!existingProduct) throw new Error("The product could not be found.");
+        const { stock, ...details } = product;
+        const { error } = await supabase.from("products").update(details).eq("id", productId);
         if (error) throw error;
+        const stockDelta = stock - existingProduct.stock;
+        let updatedStock = existingProduct.stock;
+        if (stockDelta !== 0) {
+          const result = await supabase.rpc("adjust_product_stock", {
+            p_product_id: productId,
+            p_quantity_delta: stockDelta,
+            p_note: "Updated from inventory",
+            p_changed_by: profile.id,
+          });
+          if (result.error) throw result.error;
+          if (typeof result.data !== "number") throw new Error("The stock adjustment did not return an updated quantity.");
+          updatedStock = result.data;
+        }
+        setProducts(current => current.map(item => item.id === productId ? { ...item, ...details, stock: updatedStock } : item));
         await reload();
       }, "Product updated.")}
       onDelete={productId => runAction(async () => {
@@ -808,7 +827,8 @@ function Stats({ items }: { items: [string, string][] }) {
     <div key={name} className="rounded-[10px] bg-[#111b31] p-[10px]">{name}<b className="block text-xl">{value}</b></div>)}</div>;
 }
 
-function POS({ products, shift, settings, busy, onError, onCharge }: {
+function POS({ profileId, products, shift, settings, busy, onError, onCharge }: {
+  profileId: string;
   products: Product[]; shift: Shift | null; settings: Settings; busy: boolean; onError: (message: string) => void;
   onCharge: (sale: CheckoutSale) => Promise<boolean>;
 }) {
@@ -821,7 +841,109 @@ function POS({ products, shift, settings, busy, onError, onCharge }: {
   const [reference, setReference] = useState("");
   const [discountType, setDiscountType] = useState<"percent" | "fixed">("percent");
   const [discountInput, setDiscountInput] = useState("0");
-  const [customer, setCustomer] = useState({ full_name: "", address: "", contact: "", tin: "", business_style: "" });
+  const [customer, setCustomer] = useState<CustomerDraft>({ full_name: "", address: "", contact: "", tin: "", business_style: "" });
+  const storageKey = `pct-pos-draft-v1:${profileId}`;
+  const storageFailed = useRef(false);
+  const skipDraftSave = useRef(false);
+  const productsRef = useRef(products);
+  const onErrorRef = useRef(onError);
+  useEffect(() => { productsRef.current = products; }, [products]);
+  useEffect(() => { onErrorRef.current = onError; }, [onError]);
+
+  useEffect(() => {
+    skipDraftSave.current = true;
+    let saved: string | null;
+    try {
+      saved = window.localStorage.getItem(storageKey);
+    } catch (error) {
+      storageFailed.current = true;
+      onErrorRef.current(`Sale draft could not be loaded from browser storage: ${errorMessage(error)}`);
+      return;
+    }
+
+    if (!saved) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const parsed: unknown = JSON.parse(saved);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("Saved sale draft has an invalid format.");
+        }
+        const draft = parsed as Record<string, unknown>;
+        if (typeof draft.search === "string") setSearch(draft.search);
+        if (draft.selectedCategory === null || typeof draft.selectedCategory === "string") {
+          setSelectedCategory(draft.selectedCategory);
+        }
+        if (Array.isArray(draft.cart)) {
+          const restoredCart: CartLine[] = [];
+          for (const entry of draft.cart) {
+            if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+            const line = entry as Record<string, unknown>;
+            if (typeof line.productId !== "string" || typeof line.quantity !== "number"
+              || !Number.isInteger(line.quantity) || line.quantity < 1) continue;
+            const product = productsRef.current.find(item => item.id === line.productId);
+            if (!product) continue;
+            const quantity = isServiceProduct(product) ? line.quantity : Math.min(product.stock, line.quantity);
+            if (quantity < 1) continue;
+            restoredCart.push({
+              product,
+              quantity,
+              name: typeof line.name === "string" ? line.name : product.name,
+              price: typeof line.price === "number" && Number.isFinite(line.price) && line.price >= 0
+                ? line.price : Number(product.price),
+            });
+          }
+          setCart(restoredCart);
+        }
+        if (draft.payment === "Cash" || draft.payment === "GCash" || draft.payment === "Bank Transfer" || draft.payment === "Credit") {
+          setPayment(draft.payment);
+        }
+        if (typeof draft.cash === "string") setCash(draft.cash);
+        if (typeof draft.reference === "string") setReference(draft.reference);
+        if (draft.discountType === "percent" || draft.discountType === "fixed") setDiscountType(draft.discountType);
+        if (typeof draft.discountInput === "string") setDiscountInput(draft.discountInput);
+        if (draft.customer && typeof draft.customer === "object" && !Array.isArray(draft.customer)) {
+          const savedCustomer = draft.customer as Record<string, unknown>;
+          setCustomer({
+            full_name: typeof savedCustomer.full_name === "string" ? savedCustomer.full_name : "",
+            address: typeof savedCustomer.address === "string" ? savedCustomer.address : "",
+            contact: typeof savedCustomer.contact === "string" ? savedCustomer.contact : "",
+            tin: typeof savedCustomer.tin === "string" ? savedCustomer.tin : "",
+            business_style: typeof savedCustomer.business_style === "string" ? savedCustomer.business_style : "",
+          });
+        }
+      } catch (error) {
+        onErrorRef.current(`Saved sale draft could not be loaded: ${errorMessage(error)}`);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (skipDraftSave.current) {
+      skipDraftSave.current = false;
+      return;
+    }
+    if (storageFailed.current) return;
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify({
+        search,
+        selectedCategory,
+        cart: cart.map(line => ({
+          productId: line.product.id, quantity: line.quantity, name: line.name, price: line.price,
+        })),
+        payment,
+        cash,
+        reference,
+        discountType,
+        discountInput,
+        customer,
+      }));
+    } catch (error) {
+      storageFailed.current = true;
+      onErrorRef.current(`Sale draft could not be saved to browser storage: ${errorMessage(error)}`);
+    }
+  }, [storageKey, search, selectedCategory, cart, payment, cash, reference, discountType, discountInput, customer]);
+
   const activeProducts = products.filter(product => product.is_active);
   const categories = [...new Set(activeProducts.map(product => product.category?.trim()).filter((category): category is string => Boolean(category)))];
   const items = activeProducts.filter(product =>
@@ -895,15 +1017,18 @@ function POS({ products, shift, settings, busy, onError, onCharge }: {
       {cart.length ? <div className="mb-3 space-y-2">{cart.map(line => <div key={line.product.id} className="flex items-center gap-2 border-b border-[#23304d] pb-2">
         <div className="min-w-0 flex-1"><b className="block truncate">{line.name}</b>
           <small>{money(line.price)} each{line.price !== Number(line.product.price) && ` (list ${money(Number(line.product.price))})`}</small></div>
-        {isServiceProduct(line.product) && <Button kind="ghost" aria-label={`Edit ${line.name} for this sale`}
+        {isServiceProduct(line.product) && <Button kind="ghost" ariaLabel={`Edit ${line.name} for this sale`}
           onClick={() => setEditingServiceId(line.product.id)}>✎</Button>}
-        <input type="number" min="1" max={!isServiceProduct(line.product) ? line.product.stock : undefined} value={line.quantity} aria-label={`Quantity for ${line.name}`}
-          className={`${inputClass} w-[70px]`} onChange={event => {
-            const quantity = Math.max(1, Number(event.target.value) || 1);
-            setCart(current => current.map(item => item.product.id === line.product.id
-              ? { ...item, quantity: !isServiceProduct(line.product) ? Math.min(quantity, line.product.stock) : quantity } : item));
-          }} />
-        <Button kind="ghost" aria-label={`Remove ${line.name}`} onClick={() => setCart(current => current.filter(item => item.product.id !== line.product.id))}>×</Button>
+        <Button kind="ghost" ariaLabel={`Decrease quantity of ${line.name}`} disabled={line.quantity <= 1}
+          className="!px-2 !py-1" onClick={() => setCart(current => current.map(item => item.product.id === line.product.id
+            ? { ...item, quantity: Math.max(1, item.quantity - 1) } : item))}>−</Button>
+        <span className="min-w-6 text-center" aria-label={`Quantity for ${line.name}`}>{line.quantity}</span>
+        <Button kind="ghost" ariaLabel={`Increase quantity of ${line.name}`}
+          disabled={!isServiceProduct(line.product) && line.quantity >= line.product.stock}
+          className="!px-2 !py-1" onClick={() => setCart(current => current.map(item => item.product.id === line.product.id
+            ? { ...item, quantity: isServiceProduct(line.product) ? item.quantity + 1 : Math.min(line.product.stock, item.quantity + 1) } : item))}>+</Button>
+        <Button kind="ghost" ariaLabel={`Remove ${line.name}`} className="!px-2 !py-1"
+          onClick={() => setCart(current => current.filter(item => item.product.id !== line.product.id))}>×</Button>
       </div>)}</div> : <p className="text-[#93a1bd]">Cart is empty</p>}
       <details className="my-2 rounded-lg border border-dashed border-[#23304d] bg-[#0a1120] px-2 py-1.5">
         <summary className="cursor-pointer font-semibold">👤 Customer details (optional)</summary>
@@ -1318,7 +1443,7 @@ function BarcodeLabelDialog({ item, onClose }: {
 function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpdate, onDelete }: {
   products: Product[]; lowStockThreshold: number; canManage: boolean; busy: boolean;
   onAdd: (product: Omit<Product, "id" | "is_active">) => Promise<boolean>;
-  onUpdate: (id: string, product: Omit<Product, "id" | "is_active" | "stock">) => Promise<boolean>;
+  onUpdate: (id: string, product: Omit<Product, "id" | "is_active">) => Promise<boolean>;
   onDelete: (id: string | string[]) => Promise<boolean>;
 }) {
   const [search, setSearch] = useState("");
@@ -1340,18 +1465,23 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
     const form = event.currentTarget;
     const data = new FormData(form);
     const category = String(data.get("category") ?? "").trim() || null;
+    const stock = Number(data.get("stock"));
+    if (!Number.isInteger(stock) || stock < 0) {
+      setFormError("Stock must be a non-negative whole number.");
+      return;
+    }
     const values = {
       name: String(data.get("name")).trim(), barcode: String(data.get("barcode")).trim(),
       category, serial_number: String(data.get("serial_number") ?? "").trim() || null,
       item_type: editingProduct && category === editingProduct.category
         ? editingProduct.item_type
         : category && /^services?$/i.test(category) ? "service" as const : "product" as const,
-      price: Number(data.get("price")), cost: Number(data.get("cost")),
+      price: Number(data.get("price")), cost: Number(data.get("cost")), stock,
       tax_type: taxType, image_path: imagePath?.trim() || null,
     };
     const saved = editingProduct
       ? await onUpdate(editingProduct.id, values)
-      : await onAdd({ ...values, stock: Number(data.get("stock")) });
+      : await onAdd(values);
     if (saved) {
       form.reset();
       setEditingProduct(null);
@@ -1461,9 +1591,7 @@ function Inventory({ products, lowStockThreshold, canManage, busy, onAdd, onUpda
           <Field name="name" label="Name" value={editingProduct?.name ?? ""} required />
           <Field name="price" label="Price ₱" type="number" min={0} step={0.01} value={editingProduct?.price ?? ""} required />
           <Field name="cost" label="Cost ₱" type="number" min={0} step={0.01} value={editingProduct?.cost ?? "0"} />
-          {editingProduct
-            ? <Field label="Stock" value={editingProduct.stock} readOnly />
-            : <Field name="stock" label="Stock" type="number" min={0} value="0" />}
+          <Field name="stock" label="Stock" type="number" min={0} step={1} value={editingProduct?.stock ?? 0} />
           <label className="block min-w-[120px] flex-1"><span className={labelClass}>Category</span>
             <select className={`${inputClass} w-full`} name="category" defaultValue={editingProduct?.category ?? ""}>
               <option value="">— Select category —</option>
