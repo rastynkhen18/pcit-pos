@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Cust, Line, Store, User } from "./types";
-import { genUserCode } from "./utils";
+import { defStore, genUserCode } from "./utils";
 import { loadStoreFromSupabase, persistStore } from "./supabase/repository";
 
 export const emptyCust = (): Cust => ({ n: "", a: "", c: "", t: "", b: "" });
@@ -35,8 +35,7 @@ export const useApp = () => useContext(Ctx);
 export function AppProvider({ children }: { children: ReactNode }) {
   const ref = useRef<Store | null>(null);
   const [, tick] = useReducer((x: number) => x + 1, 0);
-  const [storeState, setStoreState] = useState<Store | null>(null);
-  const [ready, setReady] = useState(false);
+  const [storeState, setStoreState] = useState<Store>(() => defStore());
   const [loadError, setLoadError] = useState("");
   const [U, setU] = useState<User | null>(null);
   const [V, setV] = useState("pos");
@@ -80,7 +79,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }).catch((error: unknown) => {
       if (!active) return;
       setLoadError(error instanceof Error ? error.message : "Unable to load POS data from Supabase.");
-    }).finally(() => { if (active) setReady(true); });
+    });
     return () => { active = false; };
   }, [retryCount]);
   useEffect(() => { document.body.classList.toggle("mo", !!mod); }, [mod]);
@@ -97,8 +96,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [toast]);
 
-  if (!ready) return <div className="card">Connecting to Supabase…</div>;
-  if (loadError || !storeState) return (
+  if (loadError) return (
     <div className="card" role="alert">
       <h2>Supabase connection failed</h2>
       <p>{loadError || "POS data could not be loaded."}</p>
