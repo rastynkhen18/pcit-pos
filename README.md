@@ -1,36 +1,19 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Proactive Computer Trading POS
 
-## Getting Started
+## Supabase setup
 
-First, run the development server:
+1. In the Supabase SQL Editor, run [`supabase_pos_schema.sql`](./supabase_pos_schema.sql). It creates the POS tables and checkout/stock functions, removes the `profiles.id` dependency on `auth.users`, seeds sample admin and cashier profiles, and asks PostgREST to reload its schema cache. Rerun this script after SQL checkout-function changes (including service price overrides), against the same Supabase project configured in `.env`. If checkout reports that `process_pos_sale` is missing, rerun the script there as well.
+2. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env` using the values from your Supabase project's API settings.
+3. Restart the Next.js server after changing environment variables.
+
+The sample login checks the username and password in `public.profiles`. New staff accounts and password changes are saved in that table as well. Supabase Auth is not used.
+
+> **Sample-project warning:** This design stores plaintext passwords and disables row-level security. The publishable key can therefore access the database directly, and the client-provided profile ID is not a secure session. Use only with sample data in a controlled environment; do not deploy this authentication design for real users or sensitive POS data.
+
+## Development
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Run `npm run lint` and `npx tsc --noEmit` to check the application.
