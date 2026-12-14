@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { emptyCust, snap, useApp } from "@/lib/store";
 import { drawerConnected, drwOpen } from "@/lib/drawer";
-import { m2, vatCalc, vr } from "@/lib/utils";
+import { m2, uniqueId, vatCalc, vr } from "@/lib/utils";
 import type { Line } from "@/lib/types";
+import { processPosSale } from "@/lib/supabase/repository";
 import { Thumb } from "../Bits";
 import { useReceipt } from "../Receipt";
 
@@ -34,7 +35,7 @@ function EditLine({ id }: { id: number }) {
 }
 
 export default function PosView() {
-  const { S, U, cart, setCart, cust, setCust, disc, setDisc, pay, setPay, shift, save, rerender, toast, modal } = useApp();
+  const { S, U, cart, setCart, cust, setCust, disc, setDisc, pay, setPay, shift, save, adoptStore, rerender, toast, modal } = useApp();
   const { receipt } = useReceipt();
   const [q, setQ] = useState(""), [cf, setCf] = useState(""), [tn, setTn] = useState(""), [rf, setRf] = useState("");
   const sc = useRef<HTMLInputElement>(null);
@@ -72,7 +73,7 @@ export default function PosView() {
   };
   const clearAll = () => { setCart([]); setCust(emptyCust()); };
 
-  const charge = () => {
+  const charge = async () => {
     const sh = shift();
     if (!sh) return toast("Open your shift first (Shift tab)");
     if (!cart.length) return toast("Cart is empty");
@@ -80,20 +81,29 @@ export default function PosView() {
     if (pay === "Cash" && tnum < T.total) return toast("Cash received is less than total");
     if (pay === "Credit" && !ref.trim()) return toast("Enter customer name for Credit");
     if (pay !== "Cash" && pay !== "Credit" && !ref.trim()) return toast("Enter reference number");
-    cart.forEach((l) => { S.items.find((x) => x.id === l.id)!.stock -= l.qty; });
-    const s = {
-      id: "S" + String(S.sid++).padStart(6, "0"), t: Date.now(), cashier: U!.u, cn: U!.n, shift: sh.id,
-      lines: cart.map((l) => ({ ...l })), sub: T.sub, disc: T.d, dtxt: disc.t === "p" ? disc.v + "%" : "manual", total: T.total,
-      pay, ref, paid: pay === "Cash" ? tnum : T.total, change: pay === "Cash" ? tnum - T.total : 0,
-    } as import("@/lib/types").Sale;
     const cu = { n: cust.n.trim(), a: cust.a.trim(), c: cust.c.trim(), t: cust.t.trim(), b: cust.b.trim() };
-    if (Object.values(cu).some(Boolean)) s.cust = cu;
-    S.sales.push(s);
-    if (S.sales.length % 10 === 0) snap(S);
-    save();
+    const receiptNumber = uniqueId("S");
+    let updated: typeof S;
+    try {
+      updated = await processPosSale({
+        store: S, cashier: U!, shift: sh, receiptNumber, customer: cu, lines: cart.map((line) => ({ ...line })),
+        discountType: disc.t === "p" ? "percent" : "fixed",
+        discountInput: disc.t === "p" ? Math.min(Math.max(disc.v, 0), 100) : T.d,
+        paymentMethod: pay, paymentReference: ref, amountPaid: pay === "Cash" ? tnum : T.total,
+      });
+    } catch (error) {
+      return toast(error instanceof Error ? error.message : "Unable to process the sale.");
+    }
+    const sale = updated.sales.find((candidate) => candidate.id === receiptNumber);
+    if (!sale) return toast("Sale was recorded, but Supabase did not return its receipt. Reload before retrying.");
+    adoptStore(updated);
+    if (updated.sales.length % 10 === 0) {
+      snap(updated);
+      await save();
+    }
     if (pay === "Cash" && S.co.drw && drawerConnected()) drwOpen(toast);
     clearAll(); setDisc({ t: "p", v: 0 }); setQ(""); setTn(""); setRf(""); rerender();
-    receipt(s.id);
+    receipt(sale.id);
   };
 
   const cats = ["", ...new Set(S.items.map((i) => i.cat).filter(Boolean))];

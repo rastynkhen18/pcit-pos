@@ -94,6 +94,7 @@ export function LetterModal({ id, sample }: { id?: string; sample?: Sale }) {
   const { S, closeM, save } = useApp();
   const s = sample || S.sales.find((x) => x.id === id);
   const root = useRef<HTMLDivElement>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     pgStyle("L");
     const x = root.current; if (!x) return;
@@ -101,11 +102,21 @@ export function LetterModal({ id, sample }: { id?: string; sample?: Sale }) {
     const h = x.scrollHeight;
     x.style.zoom = String(h > 930 ? Math.max(0.4, 930 / h) : 1);
   });
+  useEffect(() => () => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      void save();
+    }
+  }, [save]);
   if (!s) return null;
   const c = S.co;
   const setCust = (f: "n" | "a" | "c" | "t" | "b", v: string) => {
     const x = S.sales.find((a) => a.id === s.id);
-    if (x) { x.cust = x.cust || {}; x.cust[f] = v; save(); }
+    if (x) {
+      x.cust = x.cust || {}; x.cust[f] = v;
+      clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => { saveTimer.current = undefined; void save(); }, 350);
+    }
   };
   const row = (label: string, f: "n" | "a" | "c" | "t" | "b") => (
     <div className="cdr"><b>{label}:</b><CE value={(s.cust || {})[f] || ""} onChange={(v) => setCust(f, v)} /></div>

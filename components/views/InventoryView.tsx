@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/lib/store";
-import { CATS, WAR, downscale, genBarcode, m2, pgStyle, sa } from "@/lib/utils";
+import { CATS, WAR, downscale, genBarcode, m2, pgStyle, sa, uniqueNumericId } from "@/lib/utils";
 import type { Item, Tax } from "@/lib/types";
 import Barcode from "../Barcode";
 import { Thumb } from "../Bits";
@@ -33,7 +33,7 @@ function LabelModal({ name, price, code }: { name: string; price: number; code: 
 }
 
 export default function InventoryView() {
-  const { S, save, rerender, toast, modal } = useApp();
+  const { S, save, refresh, rerender, toast, modal } = useApp();
   const [edit, setEdit] = useState<number | null>(null);
   const [f, setF] = useState<Form>(blank());
   const [img, setImg] = useState("");
@@ -52,26 +52,30 @@ export default function InventoryView() {
   const tgl = (id: number) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const selAll = (on: boolean) => setSel((s) => { const n = new Set(s); VI.forEach((i) => (on ? n.add(i.id) : n.delete(i.id))); return n; });
 
-  const saveItem = () => {
+  const saveItem = async () => {
     const n = f.name.trim(), p = +f.price;
     if (!n || f.price === "" || isNaN(p)) return toast("Name and price required");
     const o = { name: n, code: f.code.trim() || genBarcode(S.items), price: p, cost: +f.cost || 0, stock: +f.stock || 0, cat: f.cat, tx: f.tx, sn: f.sn.trim(), w: f.w, img };
     if (S.items.some((x) => x.code === o.code && x.id !== edit)) return toast("Barcode already used");
     S.names[o.code] = o.name; lastLookup.current = "";
-    if (edit) Object.assign(S.items.find((x) => x.id === edit)!, o); else S.items.push({ id: S.iid++, ...o });
-    reset(); save(); rerender();
+    if (edit) Object.assign(S.items.find((x) => x.id === edit)!, o); else S.items.push({ id: uniqueNumericId(), ...o });
+    if (!(await save())) { await refresh(); return; }
+    reset(); rerender();
   };
-  const delSel = () => {
+  const delSel = async () => {
     const ids = S.items.filter((i) => sel.has(i.id)).map((i) => i.id);
     if (!ids.length) return toast("Select items first");
     if (!confirm("Delete " + ids.length + " selected item(s)? This cannot be undone.")) return;
     S.items = S.items.filter((x) => !sel.has(x.id));
     if (edit && ids.includes(edit)) reset();
-    setSel(new Set()); save(); rerender(); toast(ids.length + " item(s) deleted");
+    if (!(await save())) { await refresh(); return; }
+    setSel(new Set()); rerender(); toast(ids.length + " item(s) deleted");
   };
-  const delItem = (id: number) => {
+  const delItem = async (id: number) => {
     if (!confirm("Delete this item?")) return;
-    S.items = S.items.filter((x) => x.id !== id); sel.delete(id); if (edit === id) reset(); save(); rerender();
+    S.items = S.items.filter((x) => x.id !== id);
+    if (!(await save())) { await refresh(); return; }
+    sel.delete(id); if (edit === id) reset(); rerender();
   };
 
   /** barcode scan -> fills the name from memory, or Open Food Facts when online */

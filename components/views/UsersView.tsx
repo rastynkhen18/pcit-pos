@@ -19,10 +19,10 @@ function BadgeModal({ idx }: { idx: number }) {
 }
 
 function UserRow({ u, i }: { u: User; i: number }) {
-  const { S, U, setV, save, rerender, toast, modal } = useApp();
+  const { S, U, setV, save, refresh, rerender, toast, modal } = useApp();
   const [n, setN] = useState(u.n), [un, setUn] = useState(u.u), [r, setR] = useState<Role>(u.r);
   const [np, setNp] = useState(""), [showNp, setShowNp] = useState(false), [showCur, setShowCur] = useState(false);
-  const saveUser = () => {
+  const saveUser = async () => {
     if (!n.trim() || !un.trim()) return toast("Name and username are required");
     if (un.trim() !== u.u && S.users.some((x) => x.u === un.trim())) return toast("Username already exists");
     if (u.r === "admin" && r !== "admin" && !S.users.some((x, j) => j !== i && x.r === "admin")) return toast("Keep at least one admin");
@@ -31,12 +31,20 @@ function UserRow({ u, i }: { u: User; i: number }) {
     const self = u.u === U?.u;
     u.n = n.trim(); u.u = nu; u.r = r; if (np) u.p = np;
     if (self && r !== "admin") setV("pos");
-    save(); rerender(); toast("User saved");
+    if (!(await save())) { await refresh(); return; }
+    rerender(); toast("User saved");
   };
-  const del = () => { if (u.u === U?.u) return toast("Cannot delete yourself"); S.users = S.users.filter((x) => x.u !== u.u); save(); rerender(); };
-  const regen = () => {
+  const del = async () => {
+    if (u.u === U?.u) return toast("Cannot delete yourself");
+    S.users = S.users.filter((x) => x.u !== u.u);
+    if (!(await save())) { await refresh(); return; }
+    rerender(); toast("User deleted");
+  };
+  const regen = async () => {
     if (!confirm("Make a new barcode for " + u.n + "? The old badge will stop working.")) return;
-    u.bc = genUserCode(S.users); save(); rerender(); toast("New barcode created");
+    u.bc = genUserCode(S.users);
+    if (!(await save())) { await refresh(); return; }
+    rerender(); toast("New barcode created");
   };
   return (
     <tr>
@@ -52,13 +60,15 @@ function UserRow({ u, i }: { u: User; i: number }) {
 }
 
 export default function UsersView() {
-  const { S, save, rerender, toast, modal } = useApp();
+  const { S, save, refresh, rerender, toast, modal } = useApp();
   const [f, setF] = useState({ n: "", u: "", p: "", r: "cashier" as Role }), [show, setShow] = useState(false);
-  const add = () => {
+  const add = async () => {
     const u = f.u.trim(), p = f.p, n = f.n.trim();
     if (!u || !p || !n) return toast("Fill all fields");
     if (S.users.some((x) => x.u === u)) return toast("Username exists");
-    S.users.push({ u, p, n, r: f.r, bc: genUserCode(S.users) }); setF({ n: "", u: "", p: "", r: "cashier" }); save(); rerender();
+    S.users.push({ u, p, n, r: f.r, bc: genUserCode(S.users) });
+    if (!(await save())) { await refresh(); return; }
+    setF({ n: "", u: "", p: "", r: "cashier" }); rerender();
   };
   return (
     <>

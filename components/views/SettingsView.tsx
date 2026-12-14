@@ -20,7 +20,7 @@ function GmailCard() {
   const g = S.gm || {};
   const [em, setEm] = useState(g.email || ""), [url, setUrl] = useState(g.url || ""), [key, setKey] = useState(g.key || ""), [two, setTwo] = useState(!!g.two), [showKey, setShowKey] = useState(false);
 
-  const validate = (test: boolean) => {
+  const validate = async (test: boolean) => {
     if (!/^[^@\s]+@(gmail|googlemail)\.com$/i.test(em.trim())) return toast("Enter a valid Gmail address"), false;
     if (!/^https:\/\/script\.google\.com\//.test(url.trim())) return toast("Web app URL must start with https://script.google.com/"), false;
     if (!/\/exec$/.test(url.trim().split("?")[0])) return toast("Use the Web app URL that ends with /exec (not /dev or the editor link)"), false;
@@ -28,18 +28,23 @@ function GmailCard() {
     if (!test && two && (S.gm || {}).ok !== url.trim() + "|" + key.trim()) return toast('Press "Send test email" first and confirm the code arrives, then turn on 2-step login'), false;
     S.gm = { ...(S.gm || {}), email: em.trim(), url: url.trim(), key: key.trim() };
     if (!test) S.gm.two = two;
-    save();
+    if (!(await save())) return false;
     if (!test) { rerender(); toast("Gmail security saved"); }
     return true;
   };
   const ping = async () => {
-    if (!validate(true)) return; toast("Checking…");
+    if (!(await validate(true))) return; toast("Checking…");
     try { const j = await (await fetch(S.gm!.url!)).json(); toast(j && j.info ? "✅ Connected to the Gmail script" : "Reached a page, but it is not the POS script - check the URL"); }
     catch { toast('❌ Cannot reach it. The URL must end with /exec and "Who has access" must be Anyone'); }
   };
   const test = async () => {
-    if (!validate(true)) return; toast("Sending test email…");
-    try { await gmCall(S, "send", { hint: "This is a test - your Gmail security is working." }); S.gm!.ok = S.gm!.url + "|" + S.gm!.key; save(); toast("Test email sent to " + maskE(S.gm!.email) + " - check your inbox"); }
+    if (!(await validate(true))) return; toast("Sending test email…");
+    try {
+      await gmCall(S, "send", { hint: "This is a test - your Gmail security is working." });
+      S.gm!.ok = S.gm!.url + "|" + S.gm!.key;
+      if (!(await save())) return;
+      toast("Test email sent to " + maskE(S.gm!.email) + " - check your inbox");
+    }
     catch (e) { toast((e as Error).message); }
   };
   return (
@@ -66,13 +71,14 @@ export default function SettingsView() {
   const T = (k: keyof Company, label: string) => (
     <div><label>{label}</label><input style={W} value={String(c[k] ?? "")} onChange={(e) => up({ [k]: e.target.value } as Partial<Company>)} /></div>
   );
-  const saveCo = () => {
+  const saveCo = async () => {
     c.vat = c.vat === "" || c.vat == null ? 12 : Math.max(0, +c.vat);
     c.sa = c.sa === "" || c.sa == null ? 3 : Math.max(0, Math.floor(+c.sa));
-    save(); rerender(); toast("Saved");
+    if (!(await save())) return;
+    rerender(); toast("Saved");
   };
-  const letterTest = () => {
-    save();
+  const letterTest = async () => {
+    if (!(await save())) return;
     letterSample({ id: "S000000", t: Date.now(), cashier: "x", cn: "Sample", shift: 0, lines: [{ id: 0, name: "Sample item", qty: 2, price: 150, tx: "T", cost: 0, sn: "", w: "" }, { id: 0, name: "Another item", qty: 1, price: 99.5, tx: "T", cost: 0, sn: "", w: "" }], sub: 399.5, disc: 0, dtxt: "", total: 399.5, pay: "Cash", ref: "", paid: 400, change: 0.5 });
   };
 

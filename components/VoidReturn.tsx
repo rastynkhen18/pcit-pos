@@ -1,34 +1,43 @@
 "use client";
 import { useState } from "react";
 import { snap, useApp } from "@/lib/store";
-import { RRS, VRS, m2, rtAmt, rtQty } from "@/lib/utils";
+import { RRS, VRS, m2, rtAmt, rtQty, uniqueId } from "@/lib/utils";
 import type { Sale } from "@/lib/types";
+import { processPosReturn, processPosVoid } from "@/lib/supabase/repository";
 
 function useApprove() {
   const { S, U, admin, toast } = useApp();
   const [pw, setPw] = useState("");
   const approve = () => {
-    if (admin()) return U!.n;
+    if (admin()) return U!;
     const a = pw && S.users.find((u) => u.r === "admin" && u.p === pw);
     if (!a) { toast("Admin password is required to approve"); return null; }
-    return a.n;
+    return a;
   };
   const box = admin() ? null : (<><label>Admin password (approval)</label><input type="password" style={{ width: "100%" }} autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} /></>);
   return { approve, box };
 }
 
 export function VoidModal({ id }: { id: string }) {
-  const { S, U, closeM, save, shift, toast } = useApp();
+  const { S, U, closeM, save, shift, adoptStore, toast } = useApp();
   const { approve, box } = useApprove();
   const [r, setR] = useState(VRS[0]), [n, setN] = useState("");
   const s = S.sales.find((x) => x.id === id);
   if (!s) return null;
-  const go = () => {
+  const go = async () => {
     if (s.void) return;
     const ap = approve(); if (!ap) return;
-    s.lines.forEach((l) => { const i = S.items.find((x) => x.id === l.id); if (i) i.stock += l.qty; });
-    s.void = { t: Date.now(), by: U!.n, ap, reason: r + (n.trim() ? " - " + n.trim() : ""), shift: shift()?.id ?? null };
-    snap(S); save(); closeM(); toast("Sale voided");
+    try {
+      const updated = await processPosVoid({
+        sale: s, cashier: U!, approver: ap, reason: r + (n.trim() ? " - " + n.trim() : ""), shift: shift(),
+      });
+      snap(updated);
+      adoptStore(updated);
+      if (!(await save())) { closeM(); return; }
+      closeM(); toast("Sale voided");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Unable to void the sale.");
+    }
   };
   return (
     <div className="np" style={{ minWidth: "min(380px,86vw)" }}>
@@ -44,7 +53,7 @@ export function VoidModal({ id }: { id: string }) {
 }
 
 export function ReturnModal({ id }: { id: string }) {
-  const { S, U, closeM, save, shift, toast } = useApp();
+  const { S, U, closeM, save, shift, adoptStore, toast } = useApp();
   const { approve, box } = useApprove();
   const s = S.sales.find((x) => x.id === id);
   const [q, setQ] = useState<number[]>(() => (s ? s.lines.map(() => 0) : []));
@@ -52,7 +61,7 @@ export function ReturnModal({ id }: { id: string }) {
   if (!s) return null;
   const k = s.sub ? s.total / s.sub : 1;
   const amt = Math.round(s.lines.reduce((a, l, i) => a + l.price * (q[i] || 0), 0) * k * 100) / 100;
-  const go = () => {
+  const go = async () => {
     if (s.void) return;
     const L: { i: number; name: string; qty: number; price: number }[] = [];
     for (let i = 0; i < s.lines.length; i++) {
@@ -62,10 +71,21 @@ export function ReturnModal({ id }: { id: string }) {
     }
     if (!L.length) return toast("Enter a return quantity");
     const ap = approve(); if (!ap) return;
-    if (st) L.forEach((l) => { const it = S.items.find((x) => x.id === s.lines[l.i].id); if (it) it.stock += l.qty; });
-    S.rid = (S.rid || 0) + 1;
-    (s.rets = s.rets || []).push({ id: "RT" + String(S.rid).padStart(5, "0"), t: Date.now(), by: U!.n, ap, reason: r + (n.trim() ? " - " + n.trim() : ""), restock: st, pay: s.pay, shift: shift()?.id ?? null, lines: L, amt });
-    snap(S); save(); closeM(); toast("Return recorded: " + m2(amt));
+    const returnNumber = uniqueId("RT");
+    try {
+      const updated = await processPosReturn({
+        sale: s, cashier: U!, approver: ap, returnNumber,
+        reason: r + (n.trim() ? " - " + n.trim() : ""), restock: st, shift: shift(),
+        lines: L.map((line) => ({ index: line.i, quantity: line.qty })),
+      });
+      snap(updated);
+      adoptStore(updated);
+      if (!(await save())) { closeM(); return; }
+      const recorded = updated.sales.find((sale) => sale.id === id)?.rets?.find((ret) => ret.id === returnNumber);
+      closeM(); toast("Return recorded: " + m2(recorded?.amt ?? amt));
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Unable to record the return.");
+    }
   };
   return (
     <div className="np" style={{ minWidth: "min(420px,90vw)" }}>

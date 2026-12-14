@@ -14,6 +14,8 @@ export const m2 = (n: number | string) =>
   "₱" + (+n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const day = (t: number | Date) => new Date(t).toLocaleDateString("en-CA");
 export const today = () => day(Date.now());
+export const uniqueId = (prefix: string) => prefix + crypto.randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase();
+export const uniqueNumericId = () => Number.parseInt(crypto.randomUUID().replace(/-/g, "").slice(0, 13), 16);
 
 export const defStore = (): Store => ({
   co: { name: "PROTECH PC", addr: "", contact: "", tin: "", vtin: "", min: "", sn: "", showTin: false, logo: "", fit: "contain", lh: 70, foot: "Thank you for shopping with us!", lfoot: null, llogo: "", drw: false },

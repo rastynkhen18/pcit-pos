@@ -1,14 +1,14 @@
 "use client";
 import { useRef, useState } from "react";
 import { useApp } from "@/lib/store";
-import { EXC, allRets, day, m2, rtAmt, today } from "@/lib/utils";
+import { EXC, allRets, day, m2, rtAmt, today, uniqueId } from "@/lib/utils";
 import { useReceipt } from "../Receipt";
 
 interface TX { t: number; k: "Sale" | "Expense" | "Return" | "Void"; id: string; sid?: string; d: string; w: string; a: number }
 const ICON = { Sale: "🟢 Sale", Expense: "🔴 Expense", Return: "↩️ Return", Void: "⛔ Void" };
 
 export default function Dashboard() {
-  const { S, U, save, rerender, toast } = useApp();
+  const { S, U, save, refresh, rerender, toast } = useApp();
   const { receipt } = useReceipt();
   const [xd, setXd] = useState({ d: "", c: "Supplies", s: "", a: "" });
   const [xe, setXe] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export default function Dashboard() {
   const exo = -TXall.filter((x) => x.a < 0).reduce((n, x) => n + x.a, 0);
 
   const reset = (c = xd.c) => { setXe(null); setXd({ d: "", c, s: "", a: "" }); };
-  const addExp = () => {
+  const addExp = async () => {
     const a = +xd.a, ds = xd.s.trim();
     if (!ds) return toast("Enter expense description");
     if (!(a > 0)) return toast("Enter a valid amount");
@@ -49,21 +49,25 @@ export default function Dashboard() {
     if (xe) {
       const x = S.exp.find((y) => y.id === xe);
       if (x) { if (dt !== day(x.t)) x.t = new Date(dt + "T12:00:00").getTime(); x.cat = xd.c; x.desc = ds; x.amt = amt; x.edited = Date.now(); }
-      reset(); save(); rerender(); return toast("Expense updated");
+      if (!(await save())) { await refresh(); return; }
+      reset(); rerender(); return toast("Expense updated");
     }
     const tm = dt === today() ? Date.now() : new Date(dt + "T12:00:00").getTime();
-    S.exp.push({ id: "E" + String(S.eid++).padStart(5, "0"), t: tm, cat: xd.c, desc: ds, amt, by: U!.n });
-    reset(); save(); rerender(); toast("Expense added");
+    S.exp.push({ id: uniqueId("E"), t: tm, cat: xd.c, desc: ds, amt, by: U!.n });
+    if (!(await save())) { await refresh(); return; }
+    reset(); rerender(); toast("Expense added");
   };
   const editExp = (id: string) => {
     const x = S.exp.find((y) => y.id === id); if (!x) return;
     setXe(id); setXd({ d: day(x.t), c: x.cat, s: x.desc, a: String(x.amt) });
     setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
   };
-  const delExp = (id: string) => {
+  const delExp = async (id: string) => {
     if (!confirm("Delete this expense?")) return;
     if (xe === id) reset();
-    S.exp = S.exp.filter((x) => x.id !== id); save(); rerender();
+    S.exp = S.exp.filter((x) => x.id !== id);
+    if (!(await save())) { await refresh(); return; }
+    rerender();
   };
 
   return (

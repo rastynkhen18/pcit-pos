@@ -14,17 +14,22 @@ export function shSum(S: ReturnType<typeof useApp>["S"], s: Shift) {
 }
 
 export default function ShiftView() {
-  const { S, U, admin, shift, save, rerender, toast } = useApp();
+  const { S, U, admin, shift, save, refresh, rerender, toast } = useApp();
   const [oc, setOc] = useState("0"), [cc, setCc] = useState("");
   const s = shift();
   const mine = S.shifts.filter((x) => admin() || x.cashier === U!.u).slice(-8).reverse();
-  const open = () => {
+  const open = async () => {
     const v = +oc; if (isNaN(v) || v < 0) return toast("Enter opening cash");
-    S.shifts.push({ id: S.shifts.length + 1, cashier: U!.u, cn: U!.n, start: Date.now(), oc: v }); snap(S); save(); rerender();
+    S.shifts.push({ id: Math.max(0, ...S.shifts.map((current) => current.id)) + 1, cashier: U!.u, cn: U!.n, start: Date.now(), oc: v });
+    snap(S);
+    if (!(await save())) { await refresh(); return; }
+    rerender();
   };
-  const end = () => {
+  const end = async () => {
     if (!s) return; const v = +cc; if (isNaN(v) || cc === "") return toast("Enter counted cash");
-    s.end = Date.now(); s.cc = v; snap(S); save(); rerender(); toast("Shift closed");
+    s.end = Date.now(); s.cc = v; snap(S);
+    if (!(await save())) { await refresh(); return; }
+    rerender(); toast("Shift closed");
   };
   const m = s ? shSum(S, s) : null;
   return (

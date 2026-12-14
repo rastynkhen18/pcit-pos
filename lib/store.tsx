@@ -1,18 +1,29 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Cust, Line, Store, User } from "./types";
-import { KEY, defStore, genUserCode } from "./utils";
+import { genUserCode } from "./utils";
+import { loadStoreFromSupabase, persistStore } from "./supabase/repository";
 
 export const emptyCust = (): Cust => ({ n: "", a: "", c: "", t: "", b: "" });
+const ensureBadgeCodes = (store: Store) => {
+  let updated = false;
+  store.users.forEach((user) => {
+    if (user.bc) return;
+    user.bc = genUserCode(store.users);
+    updated = true;
+  });
+  return updated;
+};
 
 export interface Disc { t: "p" | "m"; v: number }
 export interface AppCtx {
   S: Store; U: User | null; V: string; setV: (v: string) => void;
-  rerender: () => void; save: () => void; toast: (t: string) => void;
+  rerender: () => void; save: () => Promise<boolean>; refresh: () => Promise<Store | null>; toast: (t: string) => void;
   modal: (n: ReactNode) => void; closeM: () => void;
   shift: () => Store["shifts"][number] | undefined; admin: () => boolean;
   login: (u: User | null) => void;
-  replaceStore: (s: Store) => void;
+  replaceStore: (s: Store) => Promise<boolean>;
+  adoptStore: (s: Store) => void;
   cart: Line[]; setCart: (l: Line[]) => void;
   cust: Cust & { open?: boolean }; setCust: (c: Cust & { open?: boolean }) => void;
   disc: Disc; setDisc: (d: Disc) => void;
@@ -21,19 +32,12 @@ export interface AppCtx {
 const Ctx = createContext<AppCtx>(null as unknown as AppCtx);
 export const useApp = () => useContext(Ctx);
 
-function load(): Store {
-  let S: Store | null = null;
-  try { S = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { /* ignore */ }
-  S = S || defStore();
-  S.names = S.names || {}; S.exp = S.exp || []; S.eid = S.eid || 1; S.bk = S.bk || [];
-  S.users.forEach((u) => { if (!u.bc) u.bc = genUserCode(S!.users); });
-  return S;
-}
-
 export function AppProvider({ children }: { children: ReactNode }) {
   const ref = useRef<Store | null>(null);
   const [, tick] = useReducer((x: number) => x + 1, 0);
+  const [storeState, setStoreState] = useState<Store | null>(null);
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [U, setU] = useState<User | null>(null);
   const [V, setV] = useState("pos");
   const [mod, setMod] = useState<ReactNode>(null);
@@ -43,29 +47,92 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [disc, setDisc] = useState<Disc>({ t: "p", v: 0 });
   const [pay, setPay] = useState("Cash");
   const tt = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [retryCount, setRetryCount] = useState(0);
 
-  useEffect(() => { ref.current = load(); setReady(true); }, []);
-  useEffect(() => { document.body.classList.toggle("mo", !!mod); }, [mod]);
-
-  const rerender = useCallback(() => tick(), []);
-  const save = useCallback(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(ref.current)); }
-    catch { toast("Storage full - use a smaller logo or delete old backups"); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const toast = useCallback((t: string) => {
     setMsg(t); clearTimeout(tt.current); tt.current = setTimeout(() => setMsg(""), 2800);
   }, []);
+  const refresh = useCallback(async () => {
+    try {
+      const loaded = await loadStoreFromSupabase();
+      if (ensureBadgeCodes(loaded)) await persistStore(loaded);
+      ref.current = loaded;
+      setStoreState(loaded);
+      setU((current) => current ? loaded.users.find((user) => user.u === current.u) || null : null);
+      setLoadError("");
+      tick();
+      return loaded;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to load POS data from Supabase.";
+      toast(message);
+      return null;
+    }
+  }, [toast]);
+  useEffect(() => {
+    let active = true;
+    loadStoreFromSupabase().then(async (loaded) => {
+      if (!active) return;
+      if (ensureBadgeCodes(loaded)) await persistStore(loaded);
+      if (!active) return;
+      ref.current = loaded;
+      setStoreState(loaded);
+      setLoadError("");
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setLoadError(error instanceof Error ? error.message : "Unable to load POS data from Supabase.");
+    }).finally(() => { if (active) setReady(true); });
+    return () => { active = false; };
+  }, [retryCount]);
+  useEffect(() => { document.body.classList.toggle("mo", !!mod); }, [mod]);
 
-  if (!ready || !ref.current) return null;
-  const S = ref.current;
+  const rerender = useCallback(() => tick(), []);
+  const save = useCallback(async () => {
+    if (!ref.current) return false;
+    try {
+      await persistStore(ref.current);
+      return true;
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Unable to save changes to Supabase.");
+      return false;
+    }
+  }, [toast]);
+
+  if (!ready) return <div className="card">Connecting to Supabase…</div>;
+  if (loadError || !storeState) return (
+    <div className="card" role="alert">
+      <h2>Supabase connection failed</h2>
+      <p>{loadError || "POS data could not be loaded."}</p>
+      <p>Check the Supabase URL and publishable key in .env, then verify that supabase_pos_schema.sql has been run.</p>
+      <button className="btn" onClick={() => setRetryCount((count) => count + 1)}>Retry connection</button>
+    </div>
+  );
+  const S = storeState;
   const admin = () => !!U && U.r === "admin";
   const v: AppCtx = {
     S, U, V, setV, rerender, save, toast, modal: setMod, closeM: () => setMod(null),
+    refresh,
     shift: () => (U ? S.shifts.find((s) => s.cashier === U.u && !s.end) : undefined),
     admin,
     login: (u) => { setMod(null); setU(u); if (u) setV(u.r === "admin" ? "dash" : "pos"); else { setCart([]); } },
-    replaceStore: (s) => { ref.current = s; save(); setU((cur) => (cur ? s.users.find((x) => x.u === cur.u) || null : null)); tick(); },
+    replaceStore: async (s) => {
+      try {
+        await persistStore(s);
+        ref.current = s;
+        setStoreState(s);
+        setU((current) => current ? s.users.find((user) => user.u === current.u) || null : null);
+        tick();
+        return true;
+      } catch (error) {
+        toast(error instanceof Error ? error.message : "Unable to restore data to Supabase.");
+        return false;
+      }
+    },
+    adoptStore: (s) => {
+      ref.current = s;
+      setStoreState(s);
+      setU((current) => current ? s.users.find((user) => user.u === current.u) || null : null);
+      tick();
+    },
     cart, setCart, cust, setCust, disc, setDisc, pay, setPay,
   };
   return (

@@ -50,14 +50,16 @@ export function ForgotModal() {
   if (gmOn(S)) return <GmRecover />;
   return <KeyReset close={closeM} toast={toast} S={S} save={save} modal={modal} />;
 }
-function KeyReset({ close, toast, S, save }: { close: () => void; toast: (t: string) => void; S: ReturnType<typeof useApp>["S"]; save: () => void; modal: unknown }) {
+function KeyReset({ close, toast, S, save }: { close: () => void; toast: (t: string) => void; S: ReturnType<typeof useApp>["S"]; save: () => Promise<boolean>; modal: unknown }) {
   const [k, setK] = useState(""), [p, setP] = useState("");
-  const go = () => {
+  const go = async () => {
     if (k.trim().toUpperCase() !== RECOVERY_KEY) return toast("Wrong recovery key");
     if (!p || p.length < 4) return toast("Enter a new password (at least 4 characters)");
     let a = S.users.find((x) => x.u === "admin") || S.users.find((x) => x.r === "admin");
     if (!a) { a = { u: "admin", p: "", n: "Administrator", r: "admin" }; S.users.push(a); }
-    a.p = p; a.r = "admin"; save(); close(); toast('Password reset. Log in as "' + a.u + '"');
+    a.p = p; a.r = "admin";
+    if (!(await save())) return;
+    close(); toast('Password reset. Log in as "' + a.u + '"');
   };
   return (
     <div className="np" style={{ minWidth: "min(360px,86vw)" }}>
@@ -108,11 +110,13 @@ function GmNewPw() {
   const { S, closeM, save, toast } = useApp();
   const ad = S.users.filter((u) => u.r === "admin");
   const [un, setUn] = useState(ad[0]?.u || "admin"), [p, setP] = useState("");
-  const set = () => {
+  const set = async () => {
     if (p.length < 4) return toast("Enter a new password (at least 4 characters)");
     let u = S.users.find((x) => x.u === un);
     if (!u) { u = { u: un, p: "", n: "Administrator", r: "admin" }; S.users.push(u); }
-    u.p = p; save(); closeM(); toast('Password updated. Log in as "' + u.u + '"');
+    u.p = p;
+    if (!(await save())) return;
+    closeM(); toast('Password updated. Log in as "' + u.u + '"');
   };
   return (
     <div className="np" style={{ minWidth: "min(360px,86vw)" }}>
