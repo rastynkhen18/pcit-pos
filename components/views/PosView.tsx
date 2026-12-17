@@ -42,12 +42,136 @@ function EditLine({ id }: { id: number }) {
     closeM();
   };
   return (
-    <div className="np" style={{ minWidth: "min(380px,86vw)" }}>
+    <div className="ck" style={{ minWidth: "min(380px,86vw)" }}>
       <h2>Edit service for this sale</h2>
       <label>Description</label><textarea rows={3} style={{ width: "100%" }} value={n} onChange={(e) => setN(e.target.value)} />
       <label>Price ₱ (each)</label><input type="number" min={0} step="0.01" style={{ width: "100%" }} value={p} onChange={(e) => setP(e.target.value)} />
       <p><small>Only this sale changes. The inventory price stays {m2(l.op ?? l.price)}.</small></p>
       <p><button className="btn g" onClick={closeM}>Cancel</button> <button className="btn ok" onClick={apply}>Apply</button></p>
+    </div>
+  );
+}
+
+function QtyModal({ line }: { line: Line }) {
+  const { S, cart, setCart, closeM, toast } = useApp();
+  const [value, setValue] = useState(line.qty);
+  const apply = () => {
+    if (!(value >= 0)) return toast("Enter a valid quantity");
+    const stock = S.items.find((item) => item.id === line.id)?.stock ?? value;
+    if (value > stock) return toast(`Stock limit: ${stock}`);
+    if (value === 0) setCart(cart.filter((item) => item.id !== line.id));
+    else setCart(cart.map((item) => item.id === line.id ? { ...item, qty: value } : item));
+    closeM();
+  };
+  return (
+    <div className="ck" style={{ minWidth: "min(320px,90vw)" }}>
+      <h2>Change quantity</h2><p>{line.name}</p>
+      <input type="number" min={0} step={1} inputMode="numeric" style={{ width: "100%", fontSize: 22 }} value={value} onChange={(e) => setValue(Math.floor(+e.target.value || 0))} onKeyDown={(e) => e.key === "Enter" && apply()} />
+      <p style={{ marginTop: 12 }}><button className="btn g" onClick={closeM}>Cancel</button>{" "}<button className="btn ok" onClick={apply}>Apply</button></p>
+    </div>
+  );
+}
+
+function DiscountModal({ kind }: { kind: "p" | "m" }) {
+  const { disc, setDisc, closeM, toast } = useApp();
+  const [value, setValue] = useState(disc.t === kind ? disc.v : 0);
+  const apply = () => {
+    if (!(value >= 0)) return toast("Enter a valid discount");
+    if (kind === "p" && value > 100) return toast("Percent cannot be more than 100");
+    setDisc({ t: kind, v: value });
+    closeM();
+  };
+  return (
+    <div className="ck" style={{ minWidth: "min(320px,90vw)" }}>
+      <h2>{kind === "p" ? "Discount %" : "Discount amount ₱"}</h2>
+      <input type="number" min={0} step="any" inputMode="decimal" style={{ width: "100%", fontSize: 22 }} value={value} onChange={(e) => setValue(+e.target.value || 0)} onKeyDown={(e) => e.key === "Enter" && apply()} />
+      <p style={{ marginTop: 12 }}><button className="btn g" onClick={() => { setDisc({ t: kind, v: 0 }); closeM(); }}>Remove discount</button>{" "}<button className="btn ok" onClick={apply}>Apply</button></p>
+    </div>
+  );
+}
+
+function CustomerModal() {
+  const { cust, setCust, closeM } = useApp();
+  const [n, setN] = useState(cust.n), [a, setA] = useState(cust.a), [c, setC] = useState(cust.c), [t, setT] = useState(cust.t), [b, setB] = useState(cust.b);
+  const apply = () => { setCust({ n, a, c, t, b, open: true }); closeM(); };
+  return (
+    <div className="ck" style={{ minWidth: "min(380px,92vw)" }}>
+      <h2>Customer</h2>
+      <label>Name / Company</label><input style={{ width: "100%" }} value={n} onChange={(e) => setN(e.target.value)} />
+      <label>Address</label><input style={{ width: "100%" }} value={a} onChange={(e) => setA(e.target.value)} />
+      <label>Contact No.</label><input style={{ width: "100%" }} value={c} onChange={(e) => setC(e.target.value)} />
+      <label>TIN</label><input style={{ width: "100%" }} value={t} onChange={(e) => setT(e.target.value)} />
+      <label>Business Style</label><input style={{ width: "100%" }} value={b} onChange={(e) => setB(e.target.value)} />
+      <p style={{ marginTop: 12 }}><button className="btn g" onClick={() => { setCust(emptyCust()); closeM(); }}>Clear</button>{" "}<button className="btn ok" onClick={apply}>Save</button></p>
+    </div>
+  );
+}
+
+function BrowseModal() {
+  const { S, cart, setCart, closeM, toast } = useApp();
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const cats = ["", ...new Set(S.items.map((item) => item.cat).filter(Boolean))];
+  const filtered = S.items.filter((item) => (!category || item.cat === category) && (!query || item.name.toLowerCase().includes(query.toLowerCase()) || item.code.includes(query)));
+  const add = (id: number) => {
+    const item = S.items.find((x) => x.id === id);
+    if (!item) return;
+    const line = cart.find((x) => x.id === id);
+    if ((line?.qty || 0) + 1 > item.stock) return toast("Not enough stock: " + item.name);
+    setCart(line ? cart.map((x) => x.id === id ? { ...x, qty: x.qty + 1 } : x) : [...cart, { id, name: item.name, price: item.price, op: item.price, cost: item.cost || 0, qty: 1, tx: item.tx || "T", sn: item.sn || "", w: item.w || "" }]);
+  };
+  return (
+    <div className="ck" style={{ width: "min(760px,94vw)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><h2 style={{ margin: 0 }}>Items</h2><button className="btn g sm" onClick={closeM}>Done</button></div>
+      <input style={{ width: "100%", margin: "8px 0" }} placeholder="Search name or barcode…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="chips">{cats.map((cat) => <button key={cat} className={category === cat ? "on" : ""} onClick={() => setCategory(cat)}>{cat || "All"}</button>)}</div>
+      <div className="grid" style={{ maxHeight: "56vh", overflow: "auto" }}>{filtered.map((item) => <button key={item.id} className="it" onClick={() => add(item.id)}><b>{item.name}</b><span className="p">{m2(item.price)}</span><br /><small>Stock: {item.stock}</small></button>)}</div>
+    </div>
+  );
+}
+
+function PaymentModal({ total, charge }: { total: number; charge: (override?: { method?: string; paid?: number; reference?: string }) => Promise<void> }) {
+  const { S, pay, setPay, cust, closeM, toast } = useApp();
+  const methods = S.co.pm?.length ? S.co.pm : [
+    { n: "Cash", t: "cash" as const }, { n: "GCash", t: "ref" as const },
+    { n: "Bank Transfer", t: "ref" as const }, { n: "Credit", t: "credit" as const },
+  ];
+  const current = methods.some((method) => method.n === pay) ? pay : methods[0]?.n || "Cash";
+  const method = methods.find((item) => item.n === current) || methods[0];
+  const [cash, setCash] = useState("");
+  const [reference, setReference] = useState("");
+  const type = method?.t || "ref";
+  const change = Math.max((+cash || 0) - total, 0);
+  const keypad = (key: string) => {
+    if (key === "C") { setCash(""); setReference(""); return; }
+    if (key === "<") { if (type === "cash") setCash((v) => v.slice(0, -1)); else setReference((v) => v.slice(0, -1)); return; }
+    if (type === "cash") setCash((v) => key === "." ? (v.includes(".") ? v : (v || "0") + ".") : v + key);
+    else setReference((v) => v + key);
+  };
+  const submit = async () => {
+    if (type === "cash" && (+cash || 0) < total) return toast("Cash received is less than total");
+    if (type === "credit" && !(reference.trim() || cust.n.trim())) return toast("Enter customer name for Credit");
+    if (type === "ref" && !reference.trim()) return toast("Enter reference number");
+    closeM();
+    await charge({ method: method.n, paid: type === "cash" ? +cash || 0 : total, reference: type === "credit" ? (reference.trim() || cust.n.trim()) : reference.trim() });
+  };
+  return (
+    <div className="ck" style={{ width: "min(430px,94vw)" }}>
+      <h2>Pay</h2>
+      <div className="ckt"><small>Amount due</small><b>{m2(total)}</b></div>
+      <label>Payment method</label>
+      <div className="pm">{methods.map((item) => <button key={item.n} className={`btn g ${current === item.n ? "on" : ""}`} onClick={() => setPay(item.n)}>{item.n}</button>)}</div>
+      {type === "cash" ? <>
+        <label>Cash received</label><input type="number" inputMode="decimal" style={{ width: "100%", fontSize: 22 }} value={cash} onChange={(e) => setCash(e.target.value)} />
+        <div className="kp">{[0, 100, 200, 500, 1000].map((amount) => <button key={amount} className="btn g sm" onClick={() => setCash(amount ? String((+cash || 0) + amount) : String(total))}>{amount ? "+" + amount : "Exact"}</button>)}</div>
+        <p style={{ margin: "6px 0" }}>Change: <b style={{ fontSize: 22 }}>{m2(change)}</b></p>
+      </> : type === "credit" ? <>
+        <label>Customer name</label><input style={{ width: "100%" }} value={reference || cust.n} onChange={(e) => setReference(e.target.value)} />
+      </> : <>
+        <label>Reference no.{type === "refopt" ? " (optional)" : ""}</label><input style={{ width: "100%" }} inputMode="numeric" value={reference} onChange={(e) => setReference(e.target.value)} />
+      </>}
+      <div className="kpad" style={{ marginTop: 8 }}>{["7","8","9","4","5","6","1","2","3",".","0","<"].map((key) => <button key={key} className="btn g" onClick={() => keypad(key)}>{key === "<" ? "⌫" : key}</button>)}<button className="btn g" style={{ gridColumn: "1/-1", minHeight: 40, fontSize: 15 }} onClick={() => keypad("C")}>Clear entry</button></div>
+      <p style={{ marginTop: 12 }}><button className="btn g" onClick={closeM}>Cancel</button>{" "}<button className="btn ok" onClick={submit}>Charge {m2(total)}</button></p>
     </div>
   );
 }
@@ -175,28 +299,13 @@ export default function PosView() {
   const changeSelectedQty = () => {
     const line = cart.find((item) => item.id === selectedLine);
     if (!line) return toast("Tap an item row first");
-    const next = window.prompt(`Quantity for ${line.name}`, String(line.qty));
-    if (next === null) return;
-    const value = Math.floor(Number(next));
-    if (!(value >= 0)) return toast("Enter a valid quantity");
-    if (value === 0) { setCart(cart.filter((item) => item.id !== line.id)); setSelectedLine(0); return; }
-    const stock = S.items.find((item) => item.id === line.id)?.stock ?? value;
-    if (value > stock) return toast(`Stock limit: ${stock}`);
-    setCart(cart.map((item) => item.id === line.id ? { ...item, qty: value } : item));
+    modal(<QtyModal line={line} />);
   };
   const setPercentDiscount = () => {
-    const next = window.prompt("Discount percent", disc.t === "p" ? String(disc.v) : "0");
-    if (next === null) return;
-    const value = Number(next);
-    if (!(value >= 0 && value <= 100)) return toast("Enter a discount from 0 to 100");
-    setDisc({ t: "p", v: Math.min(Math.max(value, 0), 100) });
+    modal(<DiscountModal kind="p" />);
   };
   const setFixedDiscount = () => {
-    const next = window.prompt("Discount amount", disc.t === "m" ? String(disc.v) : "0");
-    if (next === null) return;
-    const value = Number(next);
-    if (!(value >= 0)) return toast("Enter a valid amount");
-    setDisc({ t: "m", v: Math.min(value, T.sub) });
+    modal(<DiscountModal kind="m" />);
   };
   const initials = (name: string) => (name.trim().charAt(0) || "W").toUpperCase();
   const itemCode = (id: number) => S.items.find((item) => item.id === id)?.code || "";
@@ -222,37 +331,9 @@ export default function PosView() {
     popup.document.close();
   };
   const payNow = async () => {
-    const method = window.prompt(`Payment method: ${paymentMethods.join(", ")}`, pay);
-    if (!method) return;
-    const normalized = method.trim();
-    if (!paymentMethods.includes(normalized)) return toast("Choose a valid payment method");
-    setPay(normalized);
-    const configuredType = S.co.pm?.find((item) => item.n === normalized)?.t;
-    const type = configuredType || (normalized === "Cash" ? "cash" : normalized === "Credit" ? "credit" : "ref");
-    if (type === "cash") {
-      const cash = window.prompt("Cash received", String(T.total));
-      if (cash === null) return;
-      const paid = Number(cash);
-      if (!(paid >= 0)) return toast("Enter a valid amount");
-      setTn(String(paid));
-      await charge({ method: normalized, paid });
-      return;
-    }
-    if (type === "credit") {
-      const reference = window.prompt("Customer name", cust.n);
-      if (reference === null) return;
-      setRf(reference);
-      await charge({ method: normalized, reference });
-      return;
-    }
-    if (type === "refopt") {
-      await charge({ method: normalized, reference: "" });
-      return;
-    }
-    const reference = window.prompt("Reference number");
-    if (reference === null) return;
-    setRf(reference);
-    await charge({ method: normalized, reference });
+    if (!cart.length) return toast("Cart is empty");
+    if (!shift()) return toast("Open your shift first (Shift tab)");
+    modal(<PaymentModal total={T.total} charge={charge} />);
   };
   const n = cart.reduce((sum, line) => sum + line.qty, 0);
   const documentNumber = `S${String(S.sid).padStart(6, "0")}`;
@@ -332,12 +413,12 @@ export default function PosView() {
           <button className="xp-t go" onClick={payNow} title="Pay"><em>F2</em><span>🛒</span>Pay</button>
           <button className="xp-t" onClick={reprint} title="Reprint Receipt"><em>F3</em><span>🖨️</span>Reprint Receipt</button>
           <button className="xp-t" onClick={removeSelected} title="Delete Item"><em>F4</em><span>🗑️</span>Delete Item</button>
-          <button className="xp-t" onClick={() => setCustomerOpen((open) => !open)} title="Set Customer"><em>F5</em><span>👤</span>Set Customer</button>
+          <button className="xp-t" onClick={() => modal(<CustomerModal />)} title="Set Customer"><em>F5</em><span>👤</span>Set Customer</button>
           <button className="xp-t" onClick={changeSelectedQty} title="Change Qty"><em>F6</em><span>🔢</span>Change Qty</button>
           <button className="xp-t" onClick={() => setPay("Credit")} title="Credit Sale"><em>F7</em><span>💳</span>Credit Sale</button>
           <button className="xp-t" onClick={setPercentDiscount} title="Discount Percent"><em>F8</em><span>%</span>Discount %</button>
           <button className="xp-t" onClick={setFixedDiscount} title="Discount Amount"><em>F9</em><span>₱</span>Discount Amount</button>
-          <button className="xp-t" onClick={() => sc.current?.focus()} title="Browse Items"><em>F10</em><span>▦</span>Browse Items</button>
+          <button className="xp-t" onClick={() => modal(<BrowseModal />)} title="Browse Items"><em>F10</em><span>▦</span>Browse Items</button>
           <button className="xp-t" onClick={() => drwOpen(toast)} title="Open Drawer"><em>F11</em><span>💵</span>Open Drawer</button>
           <button className="xp-t" onClick={() => setV("shift")} title="Shift"><em>F12</em><span>⏱</span>Shift</button>
         </div>
@@ -346,7 +427,7 @@ export default function PosView() {
         <div>Prices include VAT ({vr(S)}%)<br />Item count : {n}</div>
         <div><button className="btn g sm" onClick={openCustomerScreen}>🖥 Customer screen</button></div>
         <div style={{ textAlign: "right" }}>
-          <span>{clock.toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} {clock.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span>
+          <span>{clock.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} {clock.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}</span>
           <br />User : {U?.n} ({U?.r})
         </div>
       </div>
