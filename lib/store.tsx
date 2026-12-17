@@ -136,7 +136,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={v}>
       <div id="app">{children}</div>
-      <div id="modal" style={{ display: mod ? "flex" : "none" }}><div id="mb">{mod}</div></div>
+      <div
+        id="modal"
+        style={{ display: mod ? "flex" : "none" }}
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setMod(null);
+        }}
+      ><div id="mb">{mod}</div></div>
       <div id="toast" style={{ display: msg ? "block" : "none" }}>{msg}</div>
     </Ctx.Provider>
   );
