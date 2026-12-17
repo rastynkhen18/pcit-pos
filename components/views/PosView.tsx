@@ -107,9 +107,9 @@ function CustomerModal() {
   );
 }
 
-function BrowseModal() {
+function BrowseModal({ initialQuery = "" }: { initialQuery?: string }) {
   const { S, cart, setCart, closeM, toast } = useApp();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState("");
   const cats = ["", ...new Set(S.items.map((item) => item.cat).filter(Boolean))];
   const filtered = S.items.filter((item) => (!category || item.cat === category) && (!query || item.name.toLowerCase().includes(query.toLowerCase()) || item.code.includes(query)));
@@ -217,8 +217,16 @@ export default function PosView() {
   };
   const onScanKey = (e: React.KeyboardEvent) => {
     if (e.key !== "Enter") return;
-    const i = S.items.find((x) => x.code === q.trim());
-    if (i) { setQ(""); add(i.id); } else if (q.trim()) toast("No exact barcode match – showing search");
+    e.preventDefault();
+    const search = q.trim();
+    if (!search) return;
+    const exact = S.items.find((x) => x.code === search);
+    if (exact) { setQ(""); add(exact.id); return; }
+    const matches = S.items.filter((x) =>
+      x.name.toLowerCase().includes(search.toLowerCase()) || x.code.includes(search),
+    );
+    if (matches.length === 1) { setQ(""); add(matches[0].id); return; }
+    modal(<BrowseModal initialQuery={search} />);
   };
   const charge = async (override?: { method?: string; paid?: number; reference?: string }) => {
     const sh = shift();
@@ -346,6 +354,12 @@ export default function PosView() {
   };
   const n = cart.reduce((sum, line) => sum + line.qty, 0);
   const documentNumber = `S${String(S.sid).padStart(6, "0")}`;
+  const search = q.trim();
+  const searchMatches = search
+    ? S.items.filter((item) =>
+        item.name.toLowerCase().includes(search.toLowerCase()) || item.code.includes(search),
+      ).slice(0, 8)
+    : [];
 
   return (
     <div className="xp">
@@ -384,7 +398,19 @@ export default function PosView() {
       </div>
       <div className="xp-main">
         <div className="xp-left">
-          <input ref={sc} className="sc xp-sc" placeholder="Scan barcode or type item name, then press Enter…" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onScanKey} />
+          <div className="xp-search">
+            <input ref={sc} className="sc xp-sc" placeholder="Scan barcode or type item name, then press Enter…" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onScanKey} />
+            {searchMatches.length > 0 && (
+              <div className="xp-search-results">
+                {searchMatches.map((item) => (
+                  <button key={item.id} type="button" onClick={() => { setQ(""); add(item.id); sc.current?.focus(); }}>
+                    <span><b>{item.name}</b><small>{item.code} · Stock: {item.stock}</small></span>
+                    <b className="p">{m2(item.price)}</b>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           {customerOpen && (
             <details className="cdn" open onToggle={(e) => setCustomerOpen((e.currentTarget as HTMLDetailsElement).open)}>
               <summary>👤 Customer details (optional)</summary>

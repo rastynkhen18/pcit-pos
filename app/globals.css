@@ -344,6 +344,47 @@ tr.sl td {
     outline: 2px solid #1565c0;
     outline-offset: 0;
 }
+.xp-search {
+    position: relative;
+    z-index: 3;
+}
+.xp-search-results {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% - 3px);
+    max-height: 280px;
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #1565c0;
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+    box-shadow: 0 10px 24px #10264a33;
+}
+.xp-search-results button {
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid #e4edf8;
+    background: #fff;
+    color: #10264a;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px;
+    text-align: left;
+    cursor: pointer;
+}
+.xp-search-results button:hover {
+    background: #eef5fd;
+}
+.xp-search-results button span {
+    display: flex;
+    flex-direction: column;
+}
+.xp-search-results button small {
+    color: #5b6f8f;
+}
 .xp-tiles{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(84px,1fr);gap:6px;align-content:start}.xp-t{position:relative;background:#1c73d4;color:#fff;border:0;border-radius:3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:600 12px/1.2 system-ui,sans-serif;cursor:pointer;padding:6px;text-align:center}.xp-t em{position:absolute;top:5px;left:7px;font:700 10.5px/1 system-ui,sans-serif;font-style:normal;opacity:.85}.xp-t span{font-size:28px;line-height:1}.xp-t:hover{background:#2a82e6}.xp-t.go{background:#15803d}.xp-t.go:hover{background:#1a9a49}
 .xp-bar{background:#0d52b0;color:#fff;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;padding:12px 20px;font-size:12px;line-height:1.5}
 .shell.fit{height:100vh;height:100dvh;overflow:hidden}.shell.fit .cont{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1}.shell.fit main{flex:1;min-height:0;max-width:none;width:100%;margin:0;padding:clamp(4px,.8vh,10px);display:flex;box-sizing:border-box}.shell.fit .xp{flex:1;min-height:0;min-width:0;width:100%;height:auto}.shell.fit.nb .side{overflow-y:auto}
