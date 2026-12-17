@@ -55,6 +55,24 @@ export default function SuppliersView() {
     const item = S.items.find((x) => x.id === delivery.i); if (item) item.stock -= delivery.qty;
     S.dlv = deliveries.filter((x) => x.id !== id); if (!(await save())) return; rerender();
   };
+  const exportCsv = () => {
+    const quote = (value: unknown) => {
+      let text = String(value ?? "");
+      if (/^[=+\-@]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const headers = ["Supplier / company name", "Contact person", "Mobile / phone", "Email", "Address", "TIN", "Products supplied", "Payment terms", "Bank / GCash details", "Delivery lead time", "Notes", "Status", "Unpaid balance"];
+    const rows = suppliers.map((supplier) => [
+      supplier.n, supplier.cp, supplier.ph, supplier.em, supplier.ad, supplier.tin, supplier.pr,
+      supplier.terms, supplier.bank, supplier.lead, supplier.nt, supplier.st, due(supplier.id).toFixed(2),
+    ]);
+    const csv = [headers, ...rows].map((row) => row.map(quote).join(",")).join("\r\n");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+    link.download = "suppliers-" + today() + ".csv";
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
   const filtered = suppliers.filter((x) => [x.n, x.cp, x.ph, x.pr].join(" ").toLowerCase().includes(q.toLowerCase()));
   const fields: [keyof Supplier, string][] = [["n","Supplier / company name *"],["cp","Contact person"],["ph","Mobile / phone"],["em","Email"],["ad","Address"],["tin","TIN"],["pr","Products supplied"],["terms","Payment terms"],["bank","Bank / GCash details"],["lead","Delivery lead time"],["nt","Notes / warranty / return policy"]];
   return (
@@ -63,7 +81,7 @@ export default function SuppliersView() {
         {fields.map(([key, label]) => <div key={key}><label>{label}</label><input style={{width:"100%"}} value={String(form[key] ?? "")} onChange={(e)=>set(key,e.target.value as never)} /></div>)}
         <div><label>Status</label><select style={{width:"100%"}} value={form.st} onChange={(e)=>set("st",e.target.value as "Active"|"Inactive")}><option>Active</option><option>Inactive</option></select></div>
       </div><p><button className="btn" onClick={saveSupplier}>Save supplier</button>{edit && <button className="btn g" style={{marginLeft:6}} onClick={reset}>Cancel</button>}</p></div>
-      <div className="card wrap"><h2>Suppliers ({suppliers.length})</h2><p className="np"><input placeholder="Search" value={q} onChange={(e)=>setQ(e.target.value)} /> <button className="btn g sm" onClick={()=>window.print()}>🖨️ Print</button></p>
+      <div className="card wrap"><h2>Suppliers ({suppliers.length})</h2><p className="np"><input placeholder="Search" value={q} onChange={(e)=>setQ(e.target.value)} /> <button className="btn g sm" onClick={()=>window.print()}>🖨️ Print</button> <button className="btn g sm" onClick={exportCsv}>⬇ Export CSV</button></p>
         <table><thead><tr><th>Supplier</th><th>Contact</th><th>Products</th><th>Terms / payment</th><th className="r">Unpaid</th><th /></tr></thead><tbody>{filtered.map((x)=><tr key={x.id}><td><b>{x.n}</b> <small>{x.st}</small><br/><small>{x.ad}{x.tin ? ` · TIN ${x.tin}` : ""}</small></td><td>{x.cp}<br/><small>{x.ph} {x.em}</small></td><td>{x.pr}<br/><small>{S.items.filter((i)=>i.sup===x.id).length} linked item(s) {x.nt}</small></td><td>{x.terms}<br/><small>{x.bank}{x.lead ? ` · Lead: ${x.lead}` : ""}</small></td><td className="r">{m2(due(x.id))}</td><td><button className="btn g sm" onClick={()=>{setEdit(x.id);setForm({...x})}}>Edit</button>{" "}<button className="btn r sm" onClick={()=>removeSupplier(x)}>Delete</button></td></tr>)}</tbody></table>
       </div>
       <div className="card np"><h2>Receive delivery</h2><div className="row">
