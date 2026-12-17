@@ -4,6 +4,7 @@ export interface User { u: string; p: string; n: string; r: Role; bc?: string; d
 export interface Item {
   id: number; name: string; code: string; price: number; cost: number; stock: number;
   cat: string; tx: Tax; sn: string; w: string; img?: string; dbId?: string;
+  sup?: number;
 }
 export interface Line {
   id: number; name: string; price: number; op?: number; cost: number; qty: number;
@@ -35,10 +36,29 @@ export interface Company {
   f2?: string | null; vat?: number | ""; sa?: number | ""; paper?: string;
   lw?: number; lhh?: number; lf?: string; lz?: number; lx?: number; ly?: number;
   cover?: string; ct?: boolean; cw?: number; ch?: number; cf?: string; cz?: number; cx?: number; cy?: number;
+  pm?: PaymentMethod[]; pw?: number; fa?: "left" | "center" | "right";
+  lfa?: "left" | "center" | "right"; lfa2?: "left" | "center" | "right"; lfoot2?: string;
 }
 export interface Gmail { email?: string; url?: string; key?: string; two?: boolean; ok?: string }
+export interface PaymentMethod { n: string; t: "cash" | "ref" | "refopt" | "credit" }
+export interface Supplier {
+  id: number; n: string; cp: string; ph: string; em: string; ad: string; tin: string;
+  pr: string; terms: string; bank: string; lead: string; nt: string; st: "Active" | "Inactive";
+}
+export interface Delivery {
+  id: number; s: number; i: number; name: string; qty: number; cost: number; date: string;
+  ref: string; paid: boolean; due: string; paidOn?: string;
+}
+export interface Employee {
+  id: number; n: string; pos: string; rate: number; std: number; otm: number; brk: number;
+}
+export interface Attendance {
+  id: number; e: number; in: number; out: number | null; man?: boolean;
+}
 export interface Store {
   co: Company; users: User[]; items: Item[]; sales: Sale[]; shifts: Shift[]; exp: Expense[];
   eid: number; seq: number; iid: number; sid: number; bk: { t: number; d: string }[];
   names: Record<string, string>; rid?: number; seedTs?: number; gm?: Gmail;
+  sup?: Supplier[]; dlv?: Delivery[]; emp?: Employee[]; att?: Attendance[]; ded?: Record<string, Record<string, number>>;
+  eidn?: number; aid?: number;
 }

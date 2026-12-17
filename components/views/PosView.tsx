@@ -5,7 +5,7 @@ import { drawerConnected, drwOpen } from "@/lib/drawer";
 import { m2, uniqueId, vatCalc, vr } from "@/lib/utils";
 import type { Line } from "@/lib/types";
 import { processPosSale } from "@/lib/supabase/repository";
-import { Thumb } from "../Bits";
+import { LogoImg } from "../Bits";
 import { useReceipt } from "../Receipt";
 
 const isSvc = (S: ReturnType<typeof useApp>["S"], l: Line) =>
@@ -35,9 +35,11 @@ function EditLine({ id }: { id: number }) {
 }
 
 export default function PosView() {
-  const { S, U, cart, setCart, cust, setCust, disc, setDisc, pay, setPay, shift, save, adoptStore, rerender, toast, modal } = useApp();
+  const { S, U, cart, setCart, cust, setCust, disc, setDisc, pay, setPay, shift, setV, save, adoptStore, rerender, toast, modal } = useApp();
   const { receipt } = useReceipt();
-  const [q, setQ] = useState(""), [cf, setCf] = useState(""), [tn, setTn] = useState(""), [rf, setRf] = useState("");
+  const [q, setQ] = useState(""), [tn, setTn] = useState(""), [rf, setRf] = useState("");
+  const [selectedLine, setSelectedLine] = useState<number>(0);
+  const [customerOpen, setCustomerOpen] = useState(false);
   const sc = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!matchMedia("(pointer:coarse)").matches) sc.current?.focus(); }, []);
 
@@ -45,10 +47,8 @@ export default function PosView() {
   let d = disc.t === "p" ? (sub * Math.min(Math.max(disc.v, 0), 100)) / 100 : Math.min(Math.max(disc.v, 0), sub);
   d = Math.round(d * 100) / 100;
   const T = { sub, d, total: Math.round((sub - d) * 100) / 100 };
-  const change = Math.max((+tn || 0) - T.total, 0);
-
-  const ql = q.toLowerCase();
-  const L = S.items.filter((i) => (!cf || i.cat === cf) && (!ql || i.name.toLowerCase().includes(ql) || i.code.includes(q)));
+  const PM_DEFAULT = ["Cash", "GCash", "Bank Transfer", "Credit"];
+  const paymentMethods = S.co.pm?.length ? S.co.pm.map((method) => method.n) : PM_DEFAULT;
 
   const add = (id: number) => {
     const i = S.items.find((x) => x.id === id), l = cart.find((x) => x.id === id);
@@ -71,16 +71,17 @@ export default function PosView() {
     const i = S.items.find((x) => x.code === q.trim());
     if (i) { setQ(""); add(i.id); } else if (q.trim()) toast("No exact barcode match – showing search");
   };
-  const clearAll = () => { setCart([]); setCust(emptyCust()); };
-
-  const charge = async () => {
+  const charge = async (override?: { method?: string; paid?: number; reference?: string }) => {
     const sh = shift();
     if (!sh) return toast("Open your shift first (Shift tab)");
     if (!cart.length) return toast("Cart is empty");
-    const tnum = +tn || 0, ref = rf || (pay === "Credit" ? cust.n : "");
-    if (pay === "Cash" && tnum < T.total) return toast("Cash received is less than total");
-    if (pay === "Credit" && !ref.trim()) return toast("Enter customer name for Credit");
-    if (pay !== "Cash" && pay !== "Credit" && !ref.trim()) return toast("Enter reference number");
+    const method = override?.method || pay;
+    const tnum = override?.paid ?? (+tn || 0);
+    const ref = override?.reference ?? (rf || (method === "Credit" ? cust.n : ""));
+    if (method === "Cash" && tnum < T.total) return toast("Cash received is less than total");
+    if (method === "Credit" && !ref.trim()) return toast("Enter customer name for Credit");
+    const methodType = S.co.pm?.find((item) => item.n === method)?.t || (method === "Cash" ? "cash" : method === "Credit" ? "credit" : "ref");
+    if (methodType === "ref" && !ref.trim()) return toast("Enter reference number");
     const cu = { n: cust.n.trim(), a: cust.a.trim(), c: cust.c.trim(), t: cust.t.trim(), b: cust.b.trim() };
     const receiptNumber = uniqueId("S");
     let updated: typeof S;
@@ -89,7 +90,7 @@ export default function PosView() {
         store: S, cashier: U!, shift: sh, receiptNumber, customer: cu, lines: cart.map((line) => ({ ...line })),
         discountType: disc.t === "p" ? "percent" : "fixed",
         discountInput: disc.t === "p" ? Math.min(Math.max(disc.v, 0), 100) : T.d,
-        paymentMethod: pay, paymentReference: ref, amountPaid: pay === "Cash" ? tnum : T.total,
+        paymentMethod: method, paymentReference: ref, amountPaid: method === "Cash" ? tnum : T.total,
       });
     } catch (error) {
       return toast(error instanceof Error ? error.message : "Unable to process the sale.");
@@ -106,67 +107,151 @@ export default function PosView() {
     receipt(sale.id);
   };
 
-  const cats = ["", ...new Set(S.items.map((i) => i.cat).filter(Boolean))];
   const cd = (k: keyof typeof cust, v: string) => setCust({ ...cust, [k]: v });
+  const clearAll = () => { setCart([]); setCust(emptyCust()); setSelectedLine(0); setDisc({ t: "p", v: 0 }); setTn(""); setRf(""); };
+  const removeSelected = () => {
+    if (!selectedLine) return toast("Tap an item row first");
+    setCart(cart.filter((line) => line.id !== selectedLine));
+    setSelectedLine(0);
+  };
+  const changeSelectedQty = () => {
+    const line = cart.find((item) => item.id === selectedLine);
+    if (!line) return toast("Tap an item row first");
+    const next = window.prompt(`Quantity for ${line.name}`, String(line.qty));
+    if (next === null) return;
+    const value = Math.floor(Number(next));
+    if (!(value >= 0)) return toast("Enter a valid quantity");
+    if (value === 0) { setCart(cart.filter((item) => item.id !== line.id)); setSelectedLine(0); return; }
+    const stock = S.items.find((item) => item.id === line.id)?.stock ?? value;
+    if (value > stock) return toast(`Stock limit: ${stock}`);
+    setCart(cart.map((item) => item.id === line.id ? { ...item, qty: value } : item));
+  };
+  const setPercentDiscount = () => {
+    const next = window.prompt("Discount percent", disc.t === "p" ? String(disc.v) : "0");
+    if (next === null) return;
+    const value = Number(next);
+    if (!(value >= 0 && value <= 100)) return toast("Enter a discount from 0 to 100");
+    setDisc({ t: "p", v: Math.min(Math.max(value, 0), 100) });
+  };
+  const setFixedDiscount = () => {
+    const next = window.prompt("Discount amount", disc.t === "m" ? String(disc.v) : "0");
+    if (next === null) return;
+    const value = Number(next);
+    if (!(value >= 0)) return toast("Enter a valid amount");
+    setDisc({ t: "m", v: Math.min(value, T.sub) });
+  };
+  const initials = (name: string) => (name.trim().charAt(0) || "W").toUpperCase();
+  const itemCode = (id: number) => S.items.find((item) => item.id === id)?.code || "";
+  const reprint = () => {
+    const latest = [...S.sales].reverse().find((sale) => !sale.void);
+    if (!latest) return toast("No completed sale to reprint");
+    receipt(latest.id);
+  };
+  const payNow = async () => {
+    const method = window.prompt(`Payment method: ${paymentMethods.join(", ")}`, pay);
+    if (!method) return;
+    const normalized = method.trim();
+    if (!paymentMethods.includes(normalized)) return toast("Choose a valid payment method");
+    setPay(normalized);
+    const configuredType = S.co.pm?.find((item) => item.n === normalized)?.t;
+    const type = configuredType || (normalized === "Cash" ? "cash" : normalized === "Credit" ? "credit" : "ref");
+    if (type === "cash") {
+      const cash = window.prompt("Cash received", String(T.total));
+      if (cash === null) return;
+      const paid = Number(cash);
+      if (!(paid >= 0)) return toast("Enter a valid amount");
+      setTn(String(paid));
+      await charge({ method: normalized, paid });
+      return;
+    }
+    if (type === "credit") {
+      const reference = window.prompt("Customer name", cust.n);
+      if (reference === null) return;
+      setRf(reference);
+      await charge({ method: normalized, reference });
+      return;
+    }
+    if (type === "refopt") {
+      await charge({ method: normalized, reference: "" });
+      return;
+    }
+    const reference = window.prompt("Reference number");
+    if (reference === null) return;
+    setRf(reference);
+    await charge({ method: normalized, reference });
+  };
+  const n = cart.reduce((sum, line) => sum + line.qty, 0);
+  const documentNumber = `S${String(S.sid).padStart(6, "0")}`;
+
   return (
-    <div className="pos">
-      <div>
-        <input ref={sc} className="sc" placeholder="Scan barcode or search item…" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onScanKey} />
-        <div className="chips">{cats.map((c) => <button key={c} className={cf === c ? "on" : ""} onClick={() => setCf(c)}>{c || "All"}</button>)}</div>
-        <div className="grid">
-          {L.map((i) => (
-            <button key={i.id} className="it" onClick={() => add(i.id)}>
-              <Thumb i={i} /><b>{i.name}</b><span className="p">{m2(i.price)}</span><br /><small>Stock: {i.stock}</small>
-            </button>
-          ))}
-          {!L.length && <p>No items. Add in Inventory.</p>}
+    <div className="xp">
+      <div className="xp-top">
+        <div className="xp-brand">
+          {S.co.logo ? <LogoImg h={54} /> : null}
+          <div><b>{S.co.name}</b><small>POINT OF SALE</small></div>
+        </div>
+        <div className="xp-tot"><small>TOTAL</small><div className="xp-amt">{m2(T.total)}</div><div className="xp-sub">Subtotal {m2(T.sub)} · Discount -{m2(T.d)} · VAT {m2(vatCalc(S, cart, T.sub, T.total))}</div></div>
+      </div>
+      <div className="xp-info">
+        <div><small>DOCUMENT</small><b className="xp-doc">{documentNumber}</b></div>
+        <div><small>CASHIER</small><span className="av">{initials(U?.n || "")}</span><b>{U?.n}</b></div>
+        <div><small>CUSTOMER</small><span className="av">{initials(cust.n || "")}</span><b>{cust.n || "Walk-in customer"}</b></div>
+        <div><small>PAYMENT</small><b>{pay}</b></div>
+        <div><small>SHIFT</small><b style={{ color: shift() ? "#15803d" : "#c0392b" }}>{shift() ? "Open" : "Not open"}</b></div>
+      </div>
+      <div className="xp-main">
+        <div className="xp-left">
+          <input ref={sc} className="sc xp-sc" placeholder="Scan barcode or type item name, then press Enter…" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onScanKey} />
+          {customerOpen && (
+            <details className="cdn" open onToggle={(e) => setCustomerOpen((e.currentTarget as HTMLDetailsElement).open)}>
+              <summary>👤 Customer details (optional)</summary>
+              <input placeholder="Name / Company" value={cust.n} onChange={(e) => cd("n", e.target.value)} />
+              <input placeholder="Address" value={cust.a} onChange={(e) => cd("a", e.target.value)} />
+              <input placeholder="Contact No." value={cust.c} onChange={(e) => cd("c", e.target.value)} />
+              <input placeholder="TIN" value={cust.t} onChange={(e) => cd("t", e.target.value)} />
+              <input placeholder="Business Style" value={cust.b} onChange={(e) => cd("b", e.target.value)} />
+            </details>
+          )}
+          <div className="xp-tbl">
+            <table>
+              <thead><tr><th>ITEM ID</th><th>DESCRIPTION</th><th style={{ textAlign: "center" }}>QUANTITY</th><th className="r">PRICE</th><th>TAX</th><th className="r">TOTAL</th><th /></tr></thead>
+              <tbody>{cart.map((line) => (
+                <tr key={line.id} data-id={line.id} className={selectedLine === line.id ? "sel" : ""} onClick={() => setSelectedLine(selectedLine === line.id ? 0 : line.id)}>
+                  <td>{itemCode(line.id)}</td>
+                  <td>{line.name}{line.op != null && line.op !== line.price ? <><br /><small>list {m2(line.op)}</small></> : null}</td>
+                  <td style={{ whiteSpace: "nowrap", textAlign: "center" }}>
+                    <button className="btn g sm" onClick={(e) => { e.stopPropagation(); qty(line.id, -1); }}>−</button>{" "}<b>{line.qty}</b>{" "}
+                    <button className="btn g sm" onClick={(e) => { e.stopPropagation(); qty(line.id, 1); }}>+</button>
+                  </td>
+                  <td className="r">{m2(line.price)}</td><td>{line.tx || "T"}</td><td className="r"><b>{m2(line.price * line.qty)}</b></td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    {isSvc(S, line) && <button className="btn g sm" onClick={(e) => { e.stopPropagation(); modal(<EditLine id={line.id} />); }} title="Edit service">✎</button>}
+                    {" "}<button className="btn r sm" onClick={(e) => { e.stopPropagation(); setCart(cart.filter((item) => item.id !== line.id)); if (selectedLine === line.id) setSelectedLine(0); }} title="Remove item">✕</button>
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+            {!cart.length && <div className="xp-vac"><div style={{ fontSize: 46 }}>📷</div><b>Ready to scan</b><small>Scanned items will appear here</small></div>}
+          </div>
+        </div>
+        <div className="xp-tiles">
+          <button className="xp-t" onClick={clearAll} title="New Sale"><em>F1</em><span>🆕</span>New Sale</button>
+          <button className="xp-t go" onClick={payNow} title="Pay"><em>F2</em><span>🛒</span>Pay</button>
+          <button className="xp-t" onClick={reprint} title="Reprint Receipt"><em>F3</em><span>🖨️</span>Reprint Receipt</button>
+          <button className="xp-t" onClick={removeSelected} title="Delete Item"><em>F4</em><span>🗑️</span>Delete Item</button>
+          <button className="xp-t" onClick={() => setCustomerOpen((open) => !open)} title="Set Customer"><em>F5</em><span>👤</span>Set Customer</button>
+          <button className="xp-t" onClick={changeSelectedQty} title="Change Qty"><em>F6</em><span>🔢</span>Change Qty</button>
+          <button className="xp-t" onClick={() => setPay("Credit")} title="Credit Sale"><em>F7</em><span>💳</span>Credit Sale</button>
+          <button className="xp-t" onClick={setPercentDiscount} title="Discount Percent"><em>F8</em><span>%</span>Discount %</button>
+          <button className="xp-t" onClick={setFixedDiscount} title="Discount Amount"><em>F9</em><span>₱</span>Discount Amount</button>
+          <button className="xp-t" onClick={() => sc.current?.focus()} title="Browse Items"><em>F10</em><span>▦</span>Browse Items</button>
+          <button className="xp-t" onClick={() => drwOpen(toast)} title="Open Drawer"><em>F11</em><span>💵</span>Open Drawer</button>
+          <button className="xp-t" onClick={() => setV("shift")} title="Shift"><em>F12</em><span>⏱</span>Shift</button>
         </div>
       </div>
-      <div className="card">
-        <h2>Current sale</h2>
-        {!shift() && <p style={{ color: "var(--er)" }}>Open your shift in the Shift tab first.</p>}
-        {cart.map((l) => (
-          <div className="ln" key={l.id}>
-            <span>{l.name}<br /><small>{m2(l.price)}{l.op != null && l.op !== l.price ? ` (list ${m2(l.op)})` : ""}</small></span>
-            {isSvc(S, l) && <button className="btn g sm" onClick={() => modal(<EditLine id={l.id} />)} title="Edit price / description (Services)">✎</button>}
-            <button className="btn g sm" onClick={() => qty(l.id, -1)}>−</button><b>{l.qty}</b><button className="btn g sm" onClick={() => qty(l.id, 1)}>+</button>
-            <b style={{ width: 80, textAlign: "right" }}>{m2(l.price * l.qty)}</b>
-          </div>
-        ))}
-        {!cart.length && <p style={{ color: "var(--mu)" }}>Cart is empty</p>}
-        <details className="cdn" open={!!(cust.open || cust.n || cust.a || cust.c || cust.t || cust.b)} onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (o !== !!cust.open) setCust({ ...cust, open: o }); }}>
-          <summary>👤 Customer details (optional)</summary>
-          <input placeholder="Name / Company" value={cust.n} onChange={(e) => cd("n", e.target.value)} />
-          <input placeholder="Address" value={cust.a} onChange={(e) => cd("a", e.target.value)} />
-          <input placeholder="Contact No." value={cust.c} onChange={(e) => cd("c", e.target.value)} />
-          <input placeholder="TIN" value={cust.t} onChange={(e) => cd("t", e.target.value)} />
-          <input placeholder="Business Style" value={cust.b} onChange={(e) => cd("b", e.target.value)} />
-        </details>
-        <label>Discount</label>
-        <div className="row">
-          <select value={disc.t} onChange={(e) => setDisc({ ...disc, t: e.target.value as "p" | "m" })}><option value="p">Percent %</option><option value="m">Manual ₱</option></select>
-          <input type="number" min={0} value={disc.v} onChange={(e) => setDisc({ ...disc, v: +e.target.value })} />
-        </div>
-        <p>Subtotal <b style={{ float: "right" }}>{m2(T.sub)}</b><br />Discount <b style={{ float: "right" }}>-{m2(T.d)}</b><br />VAT ({vr(S)}%) <b style={{ float: "right" }}>{m2(vatCalc(S, cart, T.sub, T.total))}</b></p>
-        <div className="tot">{m2(T.total)}</div>
-        <label>Payment method</label>
-        <div className="pm">{["Cash", "GCash", "Bank Transfer", "Credit"].map((p) => <button key={p} className={"btn g " + (pay === p ? "on" : "")} onClick={() => setPay(p)}>{p}</button>)}</div>
-        {pay === "Cash" ? (<>
-          <label>Cash received</label>
-          <input type="number" style={{ width: "100%" }} value={tn} onChange={(e) => setTn(e.target.value)} />
-          <div className="kp">{[0, 100, 200, 500, 1000].map((n) => (
-            <button key={n} className="btn g sm" onClick={() => setTn(String(n ? (+tn || 0) + n : T.total))}>{n ? "+" + n : "Exact"}</button>
-          ))}</div>
-          <p>Change: <b>{m2(change)}</b></p>
-        </>) : (<>
-          <label>{pay === "Credit" ? "Customer name" : "Reference no."}</label>
-          <input style={{ width: "100%" }} value={rf} onChange={(e) => setRf(e.target.value)} />
-        </>)}
-        <div className="row" style={{ marginTop: 8 }}>
-          <button className="btn g" onClick={clearAll}>Clear</button>
-          <button className="btn g" onClick={() => drwOpen(toast)}>💵 Drawer</button>
-          <button className="btn ok" style={{ flex: 2, fontSize: 16 }} onClick={charge}>CHARGE</button>
-        </div>
+      <div className="xp-bar">
+        <div>Prices include VAT ({vr(S)}%)<br />Item count : {n}</div>
+        <div style={{ textAlign: "right" }}><span>{new Date().toLocaleTimeString()}</span><br />User : {U?.n} ({U?.r})</div>
       </div>
     </div>
   );

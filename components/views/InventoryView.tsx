@@ -6,9 +6,9 @@ import type { Item, Tax } from "@/lib/types";
 import Barcode from "../Barcode";
 import { Thumb } from "../Bits";
 
-interface Form { name: string; price: string; cost: string; stock: string; cat: string; w: string; sn: string; tx: Tax; code: string }
-const blank = (): Form => ({ name: "", price: "", cost: "", stock: "", cat: "", w: "No Warranty", sn: "", tx: "T", code: "" });
-const fromItem = (i: Item): Form => ({ name: i.name, price: String(i.price ?? ""), cost: String(i.cost ?? ""), stock: String(i.stock ?? ""), cat: i.cat || "", w: i.w || "No Warranty", sn: i.sn || "", tx: i.tx || "T", code: i.code });
+interface Form { name: string; price: string; cost: string; stock: string; cat: string; sup: string; w: string; sn: string; tx: Tax; code: string }
+const blank = (): Form => ({ name: "", price: "", cost: "", stock: "", cat: "", sup: "", w: "No Warranty", sn: "", tx: "T", code: "" });
+const fromItem = (i: Item): Form => ({ name: i.name, price: String(i.price ?? ""), cost: String(i.cost ?? ""), stock: String(i.stock ?? ""), cat: i.cat || "", sup: i.sup ? String(i.sup) : "", w: i.w || "No Warranty", sn: i.sn || "", tx: i.tx || "T", code: i.code });
 
 function LabelModal({ name, price, code }: { name: string; price: number; code: string }) {
   const { closeM } = useApp();
@@ -55,7 +55,7 @@ export default function InventoryView() {
   const saveItem = async () => {
     const n = f.name.trim(), p = +f.price;
     if (!n || f.price === "" || isNaN(p)) return toast("Name and price required");
-    const o = { name: n, code: f.code.trim() || genBarcode(S.items), price: p, cost: +f.cost || 0, stock: +f.stock || 0, cat: f.cat, tx: f.tx, sn: f.sn.trim(), w: f.w, img };
+    const o = { name: n, code: f.code.trim() || genBarcode(S.items), price: p, cost: +f.cost || 0, stock: +f.stock || 0, cat: f.cat, sup: f.sup ? +f.sup : undefined, tx: f.tx, sn: f.sn.trim(), w: f.w, img };
     if (S.items.some((x) => x.code === o.code && x.id !== edit)) return toast("Barcode already used");
     S.names[o.code] = o.name; lastLookup.current = "";
     if (edit) Object.assign(S.items.find((x) => x.id === edit)!, o); else S.items.push({ id: uniqueNumericId(), ...o });
@@ -115,6 +115,7 @@ export default function InventoryView() {
           <div><label>Cost ₱</label><input type="number" style={W} value={f.cost} onChange={(e) => set("cost", e.target.value)} /></div>
           <div><label>Stock</label><input type="number" style={W} value={f.stock} onChange={(e) => set("stock", e.target.value)} /></div>
           <div><label>Category</label><select style={W} value={f.cat} onChange={(e) => set("cat", e.target.value)}><option value="">— Select category —</option>{cats.map((x) => <option key={x}>{x}</option>)}</select></div>
+          <div><label>Supplier</label><select style={W} value={f.sup} onChange={(e)=>set("sup",e.target.value)}><option value="">— None —</option>{(S.sup||[]).map((x)=><option key={x.id} value={String(x.id)}>{x.n}</option>)}</select></div>
           <div><label>Warranty</label><select style={W} value={f.w} onChange={(e) => set("w", e.target.value)}>{WAR.map((x) => <option key={x}>{x}</option>)}</select></div>
           <div><label>Serial No. (optional)</label><input style={W} value={f.sn} onChange={(e) => set("sn", e.target.value)} /></div>
           <div><label>Tax type</label><select style={W} value={f.tx} onChange={(e) => set("tx", e.target.value as Tax)}>{[["T", "VATable (T)"], ["X", "VAT Exempt (X)"], ["Z", "Zero-rated (Z)"]].map((x) => <option key={x[0]} value={x[0]}>{x[1]}</option>)}</select></div>
@@ -150,7 +151,7 @@ export default function InventoryView() {
               <td><input type="checkbox" className="ickb" checked={sel.has(i.id)} onClick={(e) => e.stopPropagation()} onChange={() => tgl(i.id)} /></td>
               <td style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <span className="mini" style={{ width: 44 }}><Thumb i={i} /></span>
-                <span>{i.name}<br /><small>{i.cat} · {i.tx || "T"}{i.sn ? " · SN " + i.sn : ""}{i.w && i.w !== "No Warranty" ? " · 🛡 " + i.w : ""}</small></span>
+                <span>{i.name}<br /><small>{i.cat} · {i.tx || "T"}{i.sup ? " · 🚚 " + ((S.sup||[]).find((x)=>x.id===i.sup)?.n || "") : ""}{i.sn ? " · SN " + i.sn : ""}{i.w && i.w !== "No Warranty" ? " · 🛡 " + i.w : ""}</small></span>
               </td>
               <td>{i.code}</td><td className="r">{m2(i.cost || 0)}</td><td className="r">{m2(i.price)}</td>
               <td className="r" style={i.stock <= sa(S) ? { color: "var(--er)", fontWeight: 700 } : undefined}>{i.stock}</td>

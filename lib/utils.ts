@@ -21,6 +21,7 @@ export const defStore = (): Store => ({
   co: { name: "PROTECH PC", addr: "", contact: "", tin: "", vtin: "", min: "", sn: "", showTin: false, logo: "", fit: "contain", lh: 70, foot: "Thank you for shopping with us!", lfoot: null, llogo: "", drw: false },
   users: [{ u: "admin", p: "admin123", n: "Administrator", r: "admin" }],
   items: [], sales: [], shifts: [], exp: [], eid: 1, seq: 1, iid: 1, sid: 1, bk: [], names: {},
+  sup: [], dlv: [], emp: [], att: [], ded: {}, eidn: 1, aid: 1,
 });
 
 export function genBarcode(items: { code: string }[]) {

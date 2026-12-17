@@ -4,7 +4,7 @@ import { useApp } from "@/lib/store";
 import { DEF2, LF, downscale, sa, vr } from "@/lib/utils";
 import { drwConnect, drwOpen } from "@/lib/drawer";
 import { gmCall, maskE } from "@/lib/gmail";
-import type { Company } from "@/lib/types";
+import type { Company, PaymentMethod } from "@/lib/types";
 import { CoverImg, LetterLogo, LogoImg } from "../Bits";
 import { useReceipt } from "../Receipt";
 
@@ -63,6 +63,53 @@ function GmailCard() {
   );
 }
 
+const PM_DEFAULT: PaymentMethod[] = [
+  { n: "Cash", t: "cash" }, { n: "GCash", t: "ref" }, { n: "Bank Transfer", t: "ref" },
+  { n: "Credit Card", t: "ref" }, { n: "Credit", t: "credit" }, { n: "Cash Card", t: "ref" },
+];
+
+function PaymentMethodsCard() {
+  const { S, save, rerender, toast } = useApp();
+  const [methods, setMethods] = useState<PaymentMethod[]>(S.co.pm?.length ? S.co.pm : PM_DEFAULT);
+  const setMethod = (index: number, patch: Partial<PaymentMethod>) =>
+    setMethods((old) => old.map((item, i) => i === index ? { ...item, ...patch } : item));
+  const move = (index: number, delta: number) => {
+    const next = [...methods], target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    setMethods(next);
+  };
+  const saveMethods = async () => {
+    const clean = methods.map((x) => ({ ...x, n: x.n.trim().replace(/\s+/g, " ") })).filter((x) => x.n);
+    if (!clean.length) return toast("Keep at least one payment method");
+    if (new Set(clean.map((x) => x.n.toLowerCase())).size !== clean.length) return toast("Payment method names must be unique");
+    S.co.pm = clean;
+    if (!(await save())) return;
+    rerender(); toast("Payment methods saved");
+  };
+  return (
+    <div className="card"><h2>💳 Payment methods</h2>
+      <p><small>Rename, reorder or remove payment options. Each option can require cash, a reference number, or a customer name for Credit.</small></p>
+      {methods.map((method, index) => (
+        <div className="pmr" key={index} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
+          <input style={{ flex: "2 1 140px" }} maxLength={28} value={method.n} onChange={(e) => setMethod(index, { n: e.target.value })} />
+          <select style={{ flex: "3 1 220px" }} value={method.t} onChange={(e) => setMethod(index, { t: e.target.value as PaymentMethod["t"] })}>
+            <option value="cash">Cash: asks cash received, shows change</option>
+            <option value="ref">Reference no. required</option>
+            <option value="refopt">Reference no. optional</option>
+            <option value="credit">Credit: customer name required</option>
+          </select>
+          <button className="btn g sm" onClick={() => move(index, -1)}>↑</button><button className="btn g sm" onClick={() => move(index, 1)}>↓</button>
+          <button className="btn r sm" onClick={() => setMethods((old) => old.filter((_, i) => i !== index))}>✕</button>
+        </div>
+      ))}
+      <p><button className="btn g" style={{ fontSize: 20, fontWeight: 700, padding: "2px 18px" }} onClick={() => setMethods((old) => [...old, { n: "", t: "ref" }])}>+</button>{" "}
+        <button className="btn" onClick={saveMethods}>Save payment methods</button>{" "}
+        <button className="btn g" onClick={() => { S.co.pm = undefined; setMethods(PM_DEFAULT); save().then(rerender); }}>Reset to default list</button></p>
+    </div>
+  );
+}
+
 export default function SettingsView() {
   const { S, save, rerender, toast } = useApp();
   const { letterSample } = useReceipt();
@@ -85,6 +132,7 @@ export default function SettingsView() {
   return (
     <>
       <GmailCard />
+      <PaymentMethodsCard />
       <div className="card">
         <h2>Company &amp; receipt settings</h2>
         <div className="row">{T("name", "Business name")}{T("addr", "Address")}{T("contact", "Contact")}</div>

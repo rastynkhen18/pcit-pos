@@ -334,6 +334,12 @@ export async function loadStoreFromSupabase(): Promise<Store> {
     bk: Array.isArray(savedSettings.backups) ? savedSettings.backups as Store["bk"] : [],
     names: Object.fromEntries(items.map((item) => [item.code, item.name])),
     rid: returns.length, gm: savedSettings.gmail as Gmail | undefined,
+    sup: Array.isArray(savedSettings.suppliers) ? savedSettings.suppliers as Store["sup"] : [],
+    dlv: Array.isArray(savedSettings.deliveries) ? savedSettings.deliveries as Store["dlv"] : [],
+    emp: Array.isArray(savedSettings.employees) ? savedSettings.employees as Store["emp"] : [],
+    att: Array.isArray(savedSettings.attendance) ? savedSettings.attendance as Store["att"] : [],
+    ded: savedSettings.deductions && typeof savedSettings.deductions === "object" ? savedSettings.deductions as Store["ded"] : {},
+    eidn: Number(savedSettings.employeeId || 1), aid: Number(savedSettings.attendanceId || 1),
   };
   persistedSnapshot = copyStore(nextStore);
   return nextStore;
@@ -359,7 +365,10 @@ async function persistStoreSnapshot(store: Store, previous: Store | null): Promi
   ));
   const companyChanged = changed(store.co, previous?.co);
   const appSettingsChanged = companyChanged || changed(store.gm, previous?.gm)
-    || changed(store.bk, previous?.bk) || changed(store.names, previous?.names);
+    || changed(store.bk, previous?.bk) || changed(store.names, previous?.names)
+    || changed(store.sup, previous?.sup) || changed(store.dlv, previous?.dlv)
+    || changed(store.emp, previous?.emp) || changed(store.att, previous?.att)
+    || changed(store.ded, previous?.ded);
 
   for (const user of changedUsers) {
     const result = await db.from("profiles").upsert({
@@ -536,7 +545,12 @@ async function persistStoreSnapshot(store: Store, previous: Store | null): Promi
   }
   if (appSettingsChanged) {
     const appSettingsResult = await db.from("pos_app_settings").upsert({
-      id: 1, settings: { company: store.co, gmail: store.gm || null, backups: store.bk, names: store.names },
+      id: 1, settings: {
+        company: store.co, gmail: store.gm || null, backups: store.bk, names: store.names,
+        suppliers: store.sup || [], deliveries: store.dlv || [], employees: store.emp || [],
+        attendance: store.att || [], deductions: store.ded || {}, employeeId: store.eidn || 1,
+        attendanceId: store.aid || 1,
+      },
     }, { onConflict: "id" });
     if (appSettingsResult.error) throw new Error(appSettingsResult.error.message);
   }

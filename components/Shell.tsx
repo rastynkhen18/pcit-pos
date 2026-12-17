@@ -13,21 +13,24 @@ import ReportsView from "./views/ReportsView";
 import UsersView from "./views/UsersView";
 import SettingsView from "./views/SettingsView";
 import BackupView from "./views/BackupView";
+import AttendanceView from "./views/AttendanceView";
+import SuppliersView from "./views/SuppliersView";
 
 const VIEWS: Record<string, () => ReactElement> = {
   dash: Dashboard, pos: PosView, shift: ShiftView, sales: SalesView, cli: ClientsView,
   inv: InventoryView, rep: ReportsView, usr: UsersView, set: SettingsView, bak: BackupView,
+  att: AttendanceView, sup: SuppliersView,
 };
 
 export default function Shell() {
   const { S, U, V, setV, admin, shift, login } = useApp();
-  const tabs: [string, string][] = [["pos", "🛒 POS"], ["shift", "⏱ Shift"], ["sales", "🧾 Sales"], ["cli", "👤 Clients"]];
-  if (admin()) tabs.push(["inv", "📦 Inventory"], ["rep", "📊 Reports"], ["usr", "👥 Users"], ["set", "⚙️ Settings"], ["bak", "💾 Backup"]);
+  const tabs: [string, string][] = [["pos", "🛒 POS"], ["shift", "⏱ Shift"], ["att", "🕒 Time & Payroll"], ["sales", "🧾 Sales"], ["cli", "👤 Clients"]];
+  if (admin()) tabs.push(["inv", "📦 Inventory"], ["sup", "🚚 Suppliers"], ["rep", "📊 Reports"], ["usr", "👥 Users"], ["set", "⚙️ Settings"], ["bak", "💾 Backup"]);
   if (admin()) tabs.unshift(["dash", "🏠 Dashboard"]);
   const View = VIEWS[tabs.some((t) => t[0] === V) ? V : "pos"];
   const sh = shift();
   return (
-    <div className="shell">
+    <div className={`shell ${admin() ? "nb" : ""}${V === "pos" ? " fit" : ""}`}>
       <aside className="side np">
         <div className="br">{S.co.logo ? <LogoImg h={54} /> : null}{S.co.name}</div>
         {tabs.map((t) => <button key={t[0]} className={V === t[0] ? "on" : ""} onClick={() => setV(t[0])}>{t[1]}</button>)}
