@@ -38,6 +38,18 @@ export interface Company {
   cover?: string; ct?: boolean; cw?: number; ch?: number; cf?: string; cz?: number; cx?: number; cy?: number;
   pm?: PaymentMethod[]; pw?: number; fa?: "left" | "center" | "right";
   lfa?: "left" | "center" | "right"; lfa2?: "left" | "center" | "right"; lfoot2?: string;
+  cd?: CustomerDisplayConfig;
+}
+export interface CustomerDisplayConfig {
+  mon: {
+    on: boolean; title: string; welcome: string; promos: string; secs: number; thanks: string;
+    thx: number; footer: string; accent: string; size: "n" | "l"; lsrc: "co" | "custom" | "none";
+    logoData: string; lsz: "s" | "m" | "l"; name: string; lidle: boolean; lname: boolean; vat: boolean;
+  };
+  pole: {
+    on: boolean; proto: "cd5220" | "epson" | "plain"; baud: number; w: number; sym: string;
+    i1a: string; i2a: string; i1b: string; i2b: string; rot: boolean; ty1: string; ty2: string;
+  };
 }
 export interface Gmail { email?: string; url?: string; key?: string; two?: boolean; ok?: string }
 export interface PaymentMethod { n: string; t: "cash" | "ref" | "refopt" | "credit" }
