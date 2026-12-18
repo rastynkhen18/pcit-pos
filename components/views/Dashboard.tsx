@@ -2,10 +2,16 @@
 import { useRef, useState } from "react";
 import { useApp } from "@/lib/store";
 import { EXC, allRets, day, m2, rtAmt, today, uniqueId } from "@/lib/utils";
+import { AlertTriangle, CircleDollarSign, CreditCard, Package, Pencil, Plus, ReceiptText, RotateCcw, Trash2, TrendingDown, TrendingUp } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useReceipt } from "../Receipt";
 
 interface TX { t: number; k: "Sale" | "Expense" | "Return" | "Void"; id: string; sid?: string; d: string; w: string; a: number }
-const ICON = { Sale: "🟢 Sale", Expense: "🔴 Expense", Return: "↩️ Return", Void: "⛔ Void" };
+const ICON = { Sale: "Sale", Expense: "Expense", Return: "Return", Void: "Void" };
 
 export default function Dashboard() {
   const { S, U, save, refresh, rerender, toast } = useApp();
@@ -71,74 +77,202 @@ export default function Dashboard() {
   };
 
   return (
-    <>
-      <div className="k">
-        <div>Today’s sales<b>{m2(ts)}</b></div><div>Today’s expenses<b>{m2(te)}</b></div><div>Today’s net<b>{m2(ts - te)}</b></div>
-        <div>Transactions<b>{L.length}</b></div><div>Items in stock<b>{S.items.reduce((a, i) => a + i.stock, 0)}</b></div>
-        <div>Low stock<b>{S.items.filter((i) => i.stock <= 3).length}</b></div>
-      </div>
-      <div className="card" style={{ marginTop: 12 }}>
-        <h2>Last 7 days</h2>
-        <div className="bars" style={{ marginBottom: 22 }}>
-          {D.map((x) => <div key={x[0]} style={{ height: (x[1] / mx) * 100 + "%" }} title={m2(x[1])}><small>{x[0]}</small></div>)}
-        </div>
-      </div>
-
-      <div className="card" ref={formRef} style={xe ? { outline: "2px solid var(--ac)" } : undefined}>
-        <h2>💸 Expenses{xe ? " – editing " + xe : ""}</h2>
-        <div className="row">
-          <div><label>Date</label><input type="date" value={xd.d || t} onChange={(e) => setXd({ ...xd, d: e.target.value })} /></div>
-          <div><label>Category</label><select style={{ width: "100%" }} value={xd.c} onChange={(e) => setXd({ ...xd, c: e.target.value })}>{EXC.map((c) => <option key={c}>{c}</option>)}</select></div>
-          <div style={{ flex: 2 }}><label>Description</label><input style={{ width: "100%" }} placeholder="e.g. Electric bill" value={xd.s} onChange={(e) => setXd({ ...xd, s: e.target.value })} /></div>
-          <div><label>Amount ₱</label><input type="number" min={0} step="0.01" style={{ width: "100%" }} value={xd.a} onChange={(e) => setXd({ ...xd, a: e.target.value })} onKeyDown={(e) => e.key === "Enter" && addExp()} /></div>
-          <div style={{ flex: "0 0 auto" }}>
-            <button className="btn" onClick={addExp}>{xe ? "Save changes" : "Add expense"}</button>
-            {xe && <> <button className="btn g" onClick={() => reset()}>Cancel</button></>}
-          </div>
-        </div>
-        <p style={{ margin: "10px 0 0" }}>Today: <b>{m2(te)}</b> · This month: <b>{m2(es(mo))}</b>
-          {bycat.length > 0 && <><br /><small>{bycat.map((x) => x[0] + " " + m2(x[1])).join(" · ")}</small></>}</p>
-      </div>
-
-      <div className="card">
-        <h2>🧾 Transaction History</h2>
-        <div className="row">
-          <div><label>Type</label>
-            <select style={{ width: "100%" }} value={TH.k} onChange={(e) => setTH({ ...TH, k: e.target.value })}>
-              {[["all", "All"], ["Sale", "Sales"], ["Expense", "Expenses"], ["Return", "Returns"], ["Void", "Voids"]].map((x) => <option key={x[0]} value={x[0]}>{x[1]}</option>)}
-            </select></div>
-          <div><label>From</label><input type="date" value={TH.f} onChange={(e) => setTH({ ...TH, f: e.target.value })} /></div>
-          <div><label>To</label><input type="date" value={TH.t} onChange={(e) => setTH({ ...TH, t: e.target.value })} /></div>
-          <div style={{ flex: "0 0 auto" }}><button className="btn g" onClick={() => setTH({ k: "all", f: "", t: "" })}>Reset</button></div>
-        </div>
-        <div className="k" style={{ margin: "10px 0" }}>
-          <div>Money in (sales)<b style={{ color: "var(--ok)" }}>{m2(inc)}</b></div>
-          <div>Money out (expenses &amp; returns)<b style={{ color: "var(--er)" }}>{m2(exo)}</b></div>
-          <div>Net<b>{m2(inc - exo)}</b></div><div>Records<b>{TXall.length}</b></div>
-        </div>
-        <div className="wrap"><table><tbody>
-          <tr><th>Date &amp; time</th><th>Type</th><th>Ref. No.</th><th>Details</th><th>By</th><th className="r">Amount</th><th></th></tr>
-          {TXall.slice(0, 100).map((x) => (
-            <tr key={x.k + x.id}>
-              <td>{new Date(x.t).toLocaleString()}</td><td>{ICON[x.k]}</td><td>{x.id}</td><td>{x.d}</td><td>{x.w}</td>
-              <td className="r" style={{ color: `var(--${x.a < 0 ? "er" : "ok"})` }}>{x.a < 0 ? "-" : ""}{m2(Math.abs(x.a))}</td>
-              <td>{x.k !== "Expense"
-                ? <button className="btn g sm" onClick={() => receipt(x.sid || x.id)}>Receipt</button>
-                : <><button className="btn g sm" onClick={() => editExp(x.id)}>Edit</button> <button className="btn r sm" onClick={() => delExp(x.id)}>Delete</button></>}</td>
-            </tr>
-          ))}
-          {!TXall.length && <tr><td colSpan={7}>No transactions found</td></tr>}
-        </tbody></table>
-        {TXall.length > 100 && <small>Showing latest 100 of {TXall.length} – narrow the dates to see others.</small>}</div>
-      </div>
-
-      <div className="card wrap"><h2>Recent sales</h2><table><tbody>
-        {S.sales.slice(-6).reverse().map((x) => (
-          <tr key={x.id}><td>{x.id}</td><td>{new Date(x.t).toLocaleTimeString()}</td><td>{x.cn}</td>
-            <td>{x.pay}{x.void ? " ⛔ VOID" : rtAmt(x) ? " ↩️" : ""}</td><td className="r">{m2(x.total)}</td></tr>
+    <div className="space-y-5">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3" aria-label="Today's business summary">
+        {[
+          { label: "Today’s sales", value: m2(ts), note: `${L.length} completed transactions`, icon: CircleDollarSign, tone: "text-primary bg-primary/10" },
+          { label: "Today’s expenses", value: m2(te), note: "Expenses recorded today", icon: TrendingDown, tone: "text-destructive bg-destructive/10" },
+          { label: "Today’s net", value: m2(ts - te), note: "Sales less expenses", icon: TrendingUp, tone: "text-[var(--ok)] bg-[var(--ok)]/10" },
+          { label: "Transactions", value: String(L.length), note: "Sales completed today", icon: ReceiptText, tone: "text-blue-700 bg-blue-500/10" },
+          { label: "Items in stock", value: String(S.items.reduce((a, i) => a + i.stock, 0)), note: `${S.items.length} products in catalog`, icon: Package, tone: "text-violet-700 bg-violet-500/10" },
+          { label: "Low stock", value: String(S.items.filter((i) => i.stock <= 3).length), note: "Products with 3 units or fewer", icon: AlertTriangle, tone: "text-amber-700 bg-amber-500/10" },
+        ].map(({ label, value, note, icon: Icon, tone }) => (
+          <Card key={label}>
+            <CardContent className="flex items-start justify-between gap-4 p-5">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-muted-foreground">{label}</p>
+                <p className="mt-2 truncate text-2xl font-bold tracking-tight">{value}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+              </div>
+              <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${tone}`}><Icon className="size-5" aria-hidden="true" /></span>
+            </CardContent>
+          </Card>
         ))}
-        {!S.sales.length && <tr><td>No sales yet</td></tr>}
-      </tbody></table></div>
-    </>
+      </section>
+
+      <Card>
+        <CardHeader className="flex-row items-start justify-between gap-3">
+          <div>
+            <CardTitle>Last 7 days</CardTitle>
+            <CardDescription>Net sales by day after returns</CardDescription>
+          </div>
+          <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">Daily sales</span>
+        </CardHeader>
+        <CardContent>
+          <div className="flex h-56 items-end gap-3 border-b border-border pb-2 max-sm:gap-1.5" role="img" aria-label="Net sales for the last seven days">
+            {D.map(([date, amount]) => (
+              <div key={date} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
+                <span className="text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 max-sm:hidden">{m2(amount)}</span>
+                <div className="flex min-h-0 w-full flex-1 items-end justify-center">
+                  <div className={`min-h-1 w-full max-w-12 rounded-t-md transition-[height] ${amount > 0 ? "bg-primary/85 group-hover:bg-primary" : "bg-muted"}`} style={{ height: `${(amount / mx) * 100}%` }} title={`${date}: ${m2(amount)}`} />
+                </div>
+                <span className="text-xs font-medium text-muted-foreground">{date}</span>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(280px,0.8fr)]">
+        <div ref={formRef} className="scroll-mt-5">
+          <Card className={xe ? "border-ring ring-2 ring-ring/20" : ""}>
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary"><CreditCard className="size-4" aria-hidden="true" /></span>
+                <div>
+                  <CardTitle>Expenses{xe ? ` · Editing ${xe}` : ""}</CardTitle>
+                  <CardDescription>Record and manage business expenses</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label htmlFor="expense-date" className="text-sm font-medium">Date</label>
+                  <Input id="expense-date" type="date" value={xd.d || t} onChange={(e) => setXd({ ...xd, d: e.target.value })} />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="expense-category" className="text-sm font-medium">Category</label>
+                  <Select id="expense-category" value={xd.c} onChange={(e) => setXd({ ...xd, c: e.target.value })}>{EXC.map((c) => <option key={c}>{c}</option>)}</Select>
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label htmlFor="expense-description" className="text-sm font-medium">Description</label>
+                  <Input id="expense-description" placeholder="e.g. Electric bill" value={xd.s} onChange={(e) => setXd({ ...xd, s: e.target.value })} />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label htmlFor="expense-amount" className="text-sm font-medium">Amount (₱)</label>
+                  <Input id="expense-amount" type="number" min={0} step="0.01" inputMode="decimal" placeholder="0.00" value={xd.a} onChange={(e) => setXd({ ...xd, a: e.target.value })} onKeyDown={(e) => e.key === "Enter" && addExp()} />
+                </div>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-2">
+                <Button onClick={addExp}><Plus aria-hidden="true" />{xe ? "Save changes" : "Add expense"}</Button>
+                {xe && <Button variant="outline" onClick={() => reset()}>Cancel</Button>}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>This month</CardTitle>
+            <CardDescription>Expense totals by category</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="rounded-lg bg-muted/60 p-4">
+              <p className="text-sm text-muted-foreground">Spent this month</p>
+              <p className="mt-1 text-2xl font-bold">{m2(es(mo))}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Today: {m2(te)}</p>
+            </div>
+            {bycat.length ? (
+              <ul className="space-y-3">
+                {bycat.map(([category, amount]) => (
+                  <li key={category} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="truncate text-muted-foreground">{category}</span>
+                    <span className="font-medium tabular-nums">{m2(amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">No expenses recorded this month.</p>}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle>Transaction history</CardTitle>
+              <CardDescription>Review sales, expenses, returns, and voids</CardDescription>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setTH({ k: "all", f: "", t: "" })}><RotateCcw aria-hidden="true" />Reset filters</Button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <label htmlFor="history-type" className="text-xs font-medium text-muted-foreground">Type</label>
+              <Select id="history-type" value={TH.k} onChange={(e) => setTH({ ...TH, k: e.target.value })}>
+                {[["all", "All transactions"], ["Sale", "Sales"], ["Expense", "Expenses"], ["Return", "Returns"], ["Void", "Voids"]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="history-from" className="text-xs font-medium text-muted-foreground">From</label>
+              <Input id="history-from" type="date" value={TH.f} onChange={(e) => setTH({ ...TH, f: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="history-to" className="text-xs font-medium text-muted-foreground">To</label>
+              <Input id="history-to" type="date" value={TH.t} onChange={(e) => setTH({ ...TH, t: e.target.value })} />
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              { label: "Money in", value: m2(inc), className: "text-[var(--ok)]" },
+              { label: "Money out", value: m2(exo), className: "text-destructive" },
+              { label: "Net", value: m2(inc - exo), className: "text-foreground" },
+              { label: "Records", value: String(TXall.length), className: "text-foreground" },
+            ].map((item) => (
+              <div key={item.label} className="rounded-lg border border-border p-3">
+                <p className="text-xs text-muted-foreground">{item.label}</p>
+                <p className={`mt-1 font-semibold tabular-nums ${item.className}`}>{item.value}</p>
+              </div>
+            ))}
+          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date &amp; time</TableHead><TableHead>Type</TableHead><TableHead>Ref. No.</TableHead>
+                <TableHead>Details</TableHead><TableHead>By</TableHead><TableHead className="text-right">Amount</TableHead><TableHead className="w-24" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {TXall.slice(0, 100).map((x) => (
+                <TableRow key={x.k + x.id}>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(x.t).toLocaleString()}</TableCell>
+                  <TableCell><span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${x.k === "Sale" ? "bg-[var(--ok)]/10 text-[var(--ok)]" : x.k === "Expense" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground"}`}>{ICON[x.k]}</span></TableCell>
+                  <TableCell className="font-mono text-xs">{x.id}</TableCell><TableCell className="min-w-48 max-w-md">{x.d}</TableCell><TableCell>{x.w}</TableCell>
+                  <TableCell className={`text-right font-medium tabular-nums ${x.a < 0 ? "text-destructive" : x.a > 0 ? "text-[var(--ok)]" : "text-muted-foreground"}`}>{x.a < 0 ? "-" : ""}{m2(Math.abs(x.a))}</TableCell>
+                  <TableCell>
+                    {x.k !== "Expense"
+                      ? <Button variant="outline" size="sm" onClick={() => receipt(x.sid || x.id)}>Receipt</Button>
+                      : <div className="flex gap-1"><Button variant="outline" size="icon-sm" aria-label={`Edit ${x.id}`} onClick={() => editExp(x.id)}><Pencil aria-hidden="true" /></Button><Button variant="ghost" size="icon-sm" aria-label={`Delete ${x.id}`} className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => delExp(x.id)}><Trash2 aria-hidden="true" /></Button></div>}
+                  </TableCell>
+                </TableRow>
+              ))}
+              {!TXall.length && <TableRow><TableCell colSpan={7} className="h-24 text-center text-muted-foreground">No transactions found for these filters.</TableCell></TableRow>}
+            </TableBody>
+          </Table>
+          {TXall.length > 100 && <p className="mt-3 text-xs text-muted-foreground">Showing latest 100 of {TXall.length} — narrow the dates to see others.</p>}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Recent sales</CardTitle>
+          <CardDescription>Latest six sales transactions</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader><TableRow><TableHead>Receipt</TableHead><TableHead>Time</TableHead><TableHead>Cashier</TableHead><TableHead>Payment</TableHead><TableHead className="text-right">Total</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {S.sales.slice(-6).reverse().map((x) => (
+                <TableRow key={x.id}><TableCell className="font-mono text-xs">{x.id}</TableCell><TableCell className="whitespace-nowrap">{new Date(x.t).toLocaleTimeString()}</TableCell><TableCell>{x.cn}</TableCell>
+                  <TableCell>{x.pay}{x.void ? " · VOID" : rtAmt(x) ? " · Returned" : ""}</TableCell><TableCell className="text-right font-medium tabular-nums">{m2(x.total)}</TableCell></TableRow>
+              ))}
+              {!S.sales.length && <TableRow><TableCell colSpan={5} className="h-24 text-center text-muted-foreground">No sales recorded yet.</TableCell></TableRow>}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
