@@ -87,8 +87,8 @@ export function ReceiptModal({ id }: { id: string }) {
         <div className="text-center">{f2.map((t, i) => <span key={i}>{t}<br /></span>)}</div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 pt-3 print:hidden">
-        <Button onClick={() => window.print()}><Printer /> Print receipt</Button>
         <Button variant="outline" onClick={() => letter(s.id)}><FileText /> Letter size</Button>
+        <Button onClick={() => window.print()}><Printer /> Print receipt</Button>
       </div>
     </>
   );
