@@ -2,7 +2,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { m2 } from "@/lib/utils";
 import { useApp } from "@/lib/store";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { Item, Sale } from "@/lib/types";
+import { Eye, EyeOff } from "lucide-react";
 
 export function LogoImg({ h }: { h?: number }) {
   const { S } = useApp(); const c = S.co;
@@ -71,8 +74,8 @@ export function PwField({ id, value, onChange, auto }: { id?: string; value: str
   const [show, setShow] = useState(false);
   return (
     <div style={{ display: "flex", gap: 6 }}>
-      <input id={id} type={show ? "text" : "password"} value={value} autoComplete={auto || "off"} style={{ flex: 1, minWidth: 0 }} onChange={(e) => onChange(e.target.value)} />
-      <button className="btn g sm" type="button" onClick={() => setShow(!show)} title="Show / hide password">👁</button>
+      <Input id={id} type={show ? "text" : "password"} value={value} autoComplete={auto || "off"} style={{ flex: 1, minWidth: 0 }} onChange={(e) => onChange(e.target.value)} />
+      <Button variant="outline" size="icon" type="button" onClick={() => setShow(!show)} title={show ? "Hide password" : "Show password"} aria-label={show ? "Hide password" : "Show password"}>{show ? <EyeOff /> : <Eye />}</Button>
     </div>
   );
 }

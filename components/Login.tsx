@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { useApp } from "@/lib/store";
 import { toggleFs } from "@/lib/fullscreen";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { CoverImg, LogoImg, PwField } from "./Bits";
 import { ForgotModal, useGate } from "./AuthModals";
 
@@ -36,18 +38,18 @@ export default function Login() {
         <div className="card lg" style={{ width: "100%" }}>
           <div style={{ textAlign: "center" }}><LogoImg h={80} /><h2>{co.name}</h2><small>Point of Sale – please log in</small></div>
           <label>📷 Scan barcode to log in</label>
-          <input autoFocus style={{ width: "100%" }} placeholder="Click here, then scan your badge" autoComplete="off" value={bc}
+          <Input autoFocus style={{ width: "100%" }} placeholder="Click here, then scan your badge" autoComplete="off" value={bc}
             onChange={(e) => setBc(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doBc()} />
           <p style={{ textAlign: "center", margin: "8px 0 0" }}><small>— or log in with username —</small></p>
           <label>Username</label>
-          <input style={{ width: "100%" }} value={u} onChange={(e) => setU(e.target.value)} />
+          <Input style={{ width: "100%" }} value={u} onChange={(e) => setU(e.target.value)} />
           <label>Password</label>
           <div style={{ display: "flex", gap: 6 }} onKeyDown={(e) => e.key === "Enter" && doLogin()}><div style={{ flex: 1 }}><PwField value={p} onChange={setP} /></div></div>
-          <p><button className="btn" style={{ width: "100%" }} onClick={doLogin}>Log in</button></p>
+          <p><Button style={{ width: "100%" }} onClick={doLogin}>Log in</Button></p>
           <p style={{ textAlign: "center", margin: 0 }}>
-            <a href="#" onClick={(e) => { e.preventDefault(); modal(<ForgotModal />); }} style={{ color: "var(--ac)", fontSize: 12 }}>Forgot admin username or password?</a>
+            <Button variant="link" size="sm" onClick={() => modal(<ForgotModal />)}>Forgot admin username or password?</Button>
           </p>
-          <p style={{ textAlign: "center" }}><button className="btn g sm" onClick={toggleFs}>⛶ Full screen</button></p>
+          <p style={{ textAlign: "center" }}><Button variant="outline" size="sm" onClick={toggleFs}>⛶ Full screen</Button></p>
         </div>
       </div>
     </div>

@@ -1,5 +1,7 @@
 import type { Line, Sale, Store, Ret } from "./types";
 
+export { cn } from "cn";
+
 export const KEY = "pct_pos_fresh1";
 export const RECOVERY_KEY = "W46V-C3JU-W4ZY"; // NOTE: visible in client code; see README
 export const DEF2 = ["THIS SERVES AS AN OFFICIAL RECEIPT", "Thank you! Please come again."].join("\n");
