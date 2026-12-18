@@ -68,7 +68,7 @@ function EditLine({ id }: { id: number }) {
       <label>Description</label><textarea rows={3} style={{ width: "100%" }} value={n} onChange={(e) => setN(e.target.value)} />
       <label>Price ₱ (each)</label><Input type="number" min={0} step="0.01" style={{ width: "100%" }} value={p} onChange={(e) => setP(e.target.value)} />
       <p><small>Only this sale changes. The inventory price stays {m2(l.op ?? l.price)}.</small></p>
-      <p><Button variant="outline" onClick={closeM}>Cancel</Button>{" "}<Button onClick={apply}>Apply</Button></p>
+      <div className="mt-3 flex justify-end gap-2"><Button variant="outline" onClick={closeM}>Cancel</Button><Button onClick={apply}>Apply</Button></div>
     </div>
   );
 }
@@ -88,7 +88,7 @@ function QtyModal({ line }: { line: Line }) {
     <div className="flex flex-col gap-1 text-foreground" style={{ minWidth: "min(320px,90vw)" }}>
       <h2>Change quantity</h2><p>{line.name}</p>
       <Input type="number" min={0} step={1} inputMode="numeric" style={{ width: "100%", fontSize: 22 }} value={value} onChange={(e) => setValue(Math.floor(+e.target.value || 0))} onKeyDown={(e) => e.key === "Enter" && apply()} />
-      <p style={{ marginTop: 12 }}><Button variant="outline" onClick={closeM}>Cancel</Button>{" "}<Button onClick={apply}>Apply</Button></p>
+      <div className="mt-3 flex justify-end gap-2"><Button variant="outline" onClick={closeM}>Cancel</Button><Button onClick={apply}>Apply</Button></div>
     </div>
   );
 }
@@ -107,7 +107,7 @@ function DiscountModal({ kind }: { kind: "p" | "m" }) {
     <div className="flex flex-col gap-1 text-foreground" style={{ minWidth: "min(320px,90vw)" }}>
       <h2>{kind === "p" ? "Discount %" : "Discount amount ₱"}</h2>
       <Input type="number" min={0} step="any" inputMode="decimal" style={{ width: "100%", fontSize: 22 }} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && apply()} />
-      <p style={{ marginTop: 12 }}><Button variant="outline" onClick={() => { setDisc({ t: kind, v: 0 }); closeM(); }}>Remove discount</Button>{" "}<Button onClick={apply}>Apply</Button></p>
+      <div className="mt-3 flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => { setDisc({ t: kind, v: 0 }); closeM(); }}>Remove discount</Button><Button onClick={apply}>Apply</Button></div>
     </div>
   );
 }
@@ -124,7 +124,7 @@ function CustomerModal() {
       <label>Contact No.</label><Input style={{ width: "100%" }} value={c} onChange={(e) => setC(e.target.value)} />
       <label>TIN</label><Input style={{ width: "100%" }} value={t} onChange={(e) => setT(e.target.value)} />
       <label>Business Style</label><Input style={{ width: "100%" }} value={b} onChange={(e) => setB(e.target.value)} />
-      <p style={{ marginTop: 12 }}><Button variant="outline" onClick={() => { setCust(emptyCust()); closeM(); }}>Clear</Button>{" "}<Button onClick={apply}>Save</Button></p>
+      <div className="mt-3 flex justify-end gap-2"><Button variant="outline" onClick={() => { setCust(emptyCust()); closeM(); }}>Clear</Button><Button onClick={apply}>Save</Button></div>
     </div>
   );
 }
@@ -193,7 +193,7 @@ function PaymentModal({ total, charge }: { total: number; charge: (override?: { 
         <label>Reference no.{type === "refopt" ? " (optional)" : ""}</label><Input style={{ width: "100%" }} inputMode="numeric" value={reference} onChange={(e) => setReference(e.target.value)} />
       </>}
       <div className="mt-2 grid grid-cols-3 gap-1.5 [&_button]:h-12 [&_button]:text-lg [&_button]:font-semibold">{["7","8","9","4","5","6","1","2","3",".","0","<"].map((key) => <Button key={key} variant="outline" onClick={() => keypad(key)}>{key === "<" ? "⌫" : key}</Button>)}<Button variant="outline" className="col-span-full min-h-10 text-base" onClick={() => keypad("C")}>Clear entry</Button></div>
-      <p style={{ marginTop: 12 }}><Button variant="outline" onClick={closeM}>Cancel</Button>{" "}<Button onClick={submit}>Charge {m2(total)}</Button></p>
+      <div className="mt-3 flex justify-end gap-2"><Button variant="outline" onClick={closeM}>Cancel</Button><Button onClick={submit}>Charge {m2(total)}</Button></div>
     </div>
   );
 }

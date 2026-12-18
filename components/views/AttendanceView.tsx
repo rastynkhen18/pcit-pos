@@ -91,7 +91,7 @@ function PayslipModal({ employee, from, to }: { employee: Employee; from: string
       <b>Daily time record</b>
       <table className="w-full border-collapse text-xs [&_th]:border-b [&_th]:border-neutral-300 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:border-neutral-300 [&_td]:px-2 [&_td]:py-1.5"><thead><tr><th>Date</th><th>Time In</th><th>Time Out</th><th className="text-right">Hours</th></tr></thead><tbody>{records.map((a) => <tr key={a.id}><td>{day(a.in)}</td><td>{new Date(a.in).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td><td>{a.out ? new Date(a.out).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</td><td className="text-right">{hours(a).toFixed(2)}</td></tr>)}</tbody></table>
       <div className="mt-8 flex justify-between gap-6"><span className="w-[44%] border-t border-neutral-900 pt-0.5 text-center">Prepared by</span><span className="w-[44%] border-t border-neutral-900 pt-0.5 text-center">Received by (Employee signature / date)</span></div>
-      <p className="mt-3 flex justify-center gap-2 print:hidden"><Button variant="outline" onClick={closeM}>Close</Button><Button onClick={printPayslip}><Printer aria-hidden="true" />Print payslip</Button></p>
+      <p className="mt-3 flex justify-end gap-2 print:hidden"><Button variant="outline" onClick={closeM}>Close</Button><Button onClick={printPayslip}><Printer aria-hidden="true" />Print payslip</Button></p>
     </div>
   );
 }

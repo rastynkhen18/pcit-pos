@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useReducer, useRef, 
 import type { Cust, Line, Store, User } from "./types";
 import { defStore, genUserCode } from "./utils";
 import { loadStoreFromSupabase, persistStore } from "./supabase/repository";
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export const emptyCust = (): Cust => ({ n: "", a: "", c: "", t: "", b: "" });
 const ensureBadgeCodes = (store: Store) => {
@@ -146,13 +148,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) setMod(null);
         }}
-      ><div id="mb" className="max-h-[min(90dvh,900px)] w-full max-w-[min(100%,760px)] overflow-y-auto rounded-xl border border-border bg-popover p-5 text-popover-foreground shadow-xl max-[600px]:p-3 has-[.rc]:w-fit has-[.rc]:max-w-[min(100%,520px)] has-[.rc]:p-3.5 has-[.lt]:max-w-[8.5in] max-[600px]:has-[.lt]:p-2
+      ><div id="mb" className="relative max-h-[min(90dvh,900px)] w-full max-w-[min(100%,760px)] overflow-y-auto rounded-xl border border-border bg-popover p-5 pt-14 text-popover-foreground shadow-xl max-[600px]:p-3 max-[600px]:pt-14 has-[.rc]:w-fit has-[.rc]:max-w-[min(100%,520px)] has-[.rc]:p-3.5 has-[.rc]:pt-12 has-[.lt]:max-w-[8.5in] has-[.lt]:p-5 has-[.lt]:pt-14 max-[600px]:has-[.lt]:px-2 max-[600px]:has-[.lt]:pb-2 max-[600px]:has-[.lt]:pt-12
         [&_.btn]:inline-flex [&_.btn]:min-h-9 [&_.btn]:items-center [&_.btn]:justify-center [&_.btn]:gap-1.5 [&_.btn]:rounded-lg [&_.btn]:border [&_.btn]:border-transparent [&_.btn]:bg-primary [&_.btn]:px-3 [&_.btn]:py-1.5 [&_.btn]:text-sm [&_.btn]:font-medium [&_.btn]:text-primary-foreground [&_.btn]:transition-colors [&_.btn]:hover:bg-primary/90 [&_.btn]:focus-visible:outline-none [&_.btn]:focus-visible:ring-2 [&_.btn]:focus-visible:ring-ring [&_.btn]:disabled:pointer-events-none [&_.btn]:disabled:opacity-50
         [&_.btn.g]:border-input [&_.btn.g]:bg-background [&_.btn.g]:text-foreground [&_.btn.g]:hover:bg-accent [&_.btn.r]:bg-destructive [&_.btn.r]:text-white [&_.btn.ok]:bg-[var(--ok)] [&_.btn.ok]:text-white [&_.btn.sm]:min-h-7 [&_.btn.sm]:px-2 [&_.btn.sm]:py-1 [&_.btn.sm]:text-xs [&_.np]:print:hidden
         [&_h2]:mb-2.5 [&_h2]:text-base [&_h2]:font-semibold [&_label]:mb-1 [&_label]:mt-2 [&_label]:block [&_label]:text-xs [&_label]:font-medium [&_label]:text-muted-foreground
         [&_input:not([type=checkbox]):not([type=radio])]:min-h-9 [&_input:not([type=checkbox]):not([type=radio])]:rounded-lg [&_input:not([type=checkbox]):not([type=radio])]:border [&_input:not([type=checkbox]):not([type=radio])]:border-input [&_input:not([type=checkbox]):not([type=radio])]:bg-background [&_input:not([type=checkbox]):not([type=radio])]:px-2.5 [&_input:not([type=checkbox]):not([type=radio])]:py-1.5 [&_input:not([type=checkbox]):not([type=radio])]:text-sm
         [&_select]:min-h-9 [&_select]:rounded-lg [&_select]:border [&_select]:border-input [&_select]:bg-background [&_select]:px-2.5 [&_select]:py-1.5 [&_select]:text-sm [&_textarea]:min-h-9 [&_textarea]:rounded-lg [&_textarea]:border [&_textarea]:border-input [&_textarea]:bg-background [&_textarea]:px-2.5 [&_textarea]:py-1.5 [&_textarea]:text-sm
-        print:contents print:[&_.np]:hidden print:[&_.ce]:bg-transparent print:[&_.ce]:p-0">{mod}</div></div>
+        print:contents print:[&_.np]:hidden print:[&_.ce]:bg-transparent print:[&_.ce]:p-0">
+          <Button type="button" variant="ghost" size="icon-sm" className="absolute right-3 top-3 z-20 print:hidden" aria-label="Close dialog" title="Close" onClick={() => setMod(null)}><X aria-hidden="true" /></Button>
+          {mod}
+        </div></div>
       <div id="toast" className="fixed bottom-4 right-4 z-[120] max-w-[min(90vw,420px)] rounded-lg bg-neutral-900 px-4 py-3 text-sm text-white shadow-xl print:hidden" style={{ display: msg ? "block" : "none" }}>{msg}</div>
     </Ctx.Provider>
   );

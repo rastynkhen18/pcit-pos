@@ -86,7 +86,7 @@ export function ReceiptModal({ id }: { id: string }) {
         <hr className="my-1 border-0 border-t border-dashed border-neutral-800" />
         <div className="text-center">{f2.map((t, i) => <span key={i}>{t}<br /></span>)}</div>
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-2 pt-3 print:hidden">
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-3 print:hidden">
         <Button variant="outline" onClick={closeM}><X /> Close</Button>
         <Button className="receipt-thermal-action bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.print()}><Printer /> Print receipt</Button>
         <Button className="receipt-letter-action bg-teal-700 text-white hover:bg-teal-800" onClick={() => letter(s.id)}><FileText /> Letter size</Button>
@@ -167,7 +167,7 @@ export function LetterModal({ id, sample }: { id?: string; sample?: Sale }) {
         <div className="mt-12 w-[40%] border-t border-neutral-900 pt-0.5 text-center text-[11px]">Customer Signature</div>
         <div style={{ textAlign: "center", marginTop: 12, whiteSpace: "pre-line" }}>{c.lfoot == null ? LF : c.lfoot}</div>
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-2 pt-3 print:hidden">
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-3 print:hidden">
         <Button variant="outline" onClick={closeM}><X /> Close</Button>
         <Button className="receipt-thermal-action bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.print()}><Printer /> Print Letter (1 page)</Button>
       </div>

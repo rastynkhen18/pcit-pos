@@ -80,15 +80,6 @@
   --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
   --sidebar-border: oklch(0.92 0.004 286.32);
   --sidebar-ring: oklch(0.623 0.214 259.815);
-  --bg: var(--background);
-  --tx: var(--foreground);
-  --mu: var(--muted-foreground);
-  --br: var(--border);
-  --pr: var(--primary);
-  --pt: var(--primary-foreground);
-  --ac: var(--primary);
-  --ok: oklch(0.55 0.16 150);
-  --er: var(--destructive);
 }
 
 .dark {

@@ -22,7 +22,7 @@ function BadgeModal({ idx }: { idx: number }) {
     <>
       <div className="np" style={{ textAlign: "center" }}><b>Login badge{idx < 0 ? "s" : ""}</b><br /><small>Scan this barcode on the login screen to sign in.</small></div>
       <div className="grid grid-cols-2 gap-3 print:grid-cols-2">{L.map((u) => <div className="break-inside-avoid rounded-lg border border-foreground/30 p-3 text-center text-sm print:rounded-none" key={u.u}><b>{S.co.name}</b><br />{u.n} ({u.r})<br /><Barcode code={u.bc || ""} height={50} /></div>)}</div>
-      <p className="np mt-4 flex justify-center gap-2"><Button variant="outline" onClick={closeM}>Close</Button><Button onClick={() => window.print()}><Printer aria-hidden="true" />Print (Letter)</Button></p>
+      <p className="np mt-4 flex justify-end gap-2"><Button variant="outline" onClick={closeM}>Close</Button><Button onClick={() => window.print()}><Printer aria-hidden="true" />Print (Letter)</Button></p>
     </>
   );
 }

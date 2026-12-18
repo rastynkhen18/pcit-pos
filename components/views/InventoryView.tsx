@@ -36,7 +36,7 @@ function LabelModal({ name, price, code }: { name: string; price: number; code: 
       <div className="grid grid-cols-3 gap-2 print:grid-cols-4" ref={box}>
         {Array.from({ length: cnt }, (_, i) => <div className="break-inside-avoid rounded border border-dashed border-foreground/30 p-2 text-center text-xs print:rounded-none" key={i}><b>{name}</b><br />{m2(price)}<br /><Barcode code={code} height={40} /></div>)}
       </div>
-      <p className="np mt-4 flex justify-center gap-2"><Button variant="outline" onClick={closeM}>Close</Button><Button onClick={() => window.print()}><Printer aria-hidden="true" />Print labels (Letter)</Button></p>
+      <p className="np mt-4 flex justify-end gap-2"><Button variant="outline" onClick={closeM}>Close</Button><Button onClick={() => window.print()}><Printer aria-hidden="true" />Print labels (Letter)</Button></p>
     </>
   );
 }
