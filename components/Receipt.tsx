@@ -3,6 +3,8 @@ import { useEffect, useRef } from "react";
 import { useApp } from "@/lib/store";
 import { DEF2, LF, m2, pgStyle, vatCalc, vr, wTxt } from "@/lib/utils";
 import type { Sale } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { FileText, Printer, X } from "lucide-react";
 import { CE, LetterLogo, LogoImg, VoidBanner } from "./Bits";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -30,6 +32,10 @@ function CustBlock({ s }: { s: Sale }) {
   );
 }
 
+function ReceiptField({ label }: { label: string }) {
+  return <div className="fl"><span>{label}</span><i /></div>;
+}
+
 export function ReceiptModal({ id }: { id: string }) {
   const { S, closeM } = useApp();
   const { letter } = useReceipt();
@@ -41,7 +47,6 @@ export function ReceiptModal({ id }: { id: string }) {
   s.lines.forEach((l) => { g[l.tx || "T"] += l.qty * l.price; });
   const k = s.sub ? s.total / s.sub : 1;
   const gT = g.T * k, vs = r2(gT / (1 + vr(S) / 100)), vx = r2(g.X * k), vz = r2(g.Z * k), ts = r2(vs + vx + vz);
-  const Ln = ({ l }: { l: string }) => <div className="fl"><span>{l}</span><i /></div>;
   const f2 = (c.f2 == null ? DEF2 : c.f2).split("\n");
   return (
     <>
@@ -76,16 +81,16 @@ export function ReceiptModal({ id }: { id: string }) {
         <div className="t"><span>{s.pay}{s.ref ? ` (${s.ref})` : ""}</span><span>{m2(s.paid)}</span></div>
         {s.pay === "Cash" && <div className="t"><span>Change</span><span>{m2(s.change)}</span></div>}
         <hr />
-        <Ln l="Name:" /><Ln l="PWD/Senior ID:" /><Ln l="TIN:" /><Ln l="Address:" /><Ln l="Business Style:" /><Ln l="Signature:" />
+        <ReceiptField label="Name:" /><ReceiptField label="PWD/Senior ID:" /><ReceiptField label="TIN:" /><ReceiptField label="Address:" /><ReceiptField label="Business Style:" /><ReceiptField label="Signature:" />
         <div className="c" style={{ marginTop: 12 }}>{c.foot}</div>
         <hr />
         <div className="c">{f2.map((t, i) => <span key={i}>{t}<br /></span>)}</div>
       </div>
-      <p className="np" style={{ textAlign: "center" }}><button className="btn" onClick={closeM}>Close</button></p>
-      <p className="np" style={{ textAlign: "center" }}>
-        <button className="btn ok" onClick={() => window.print()}>🖨️ Print receipt</button>{" "}
-        <button className="btn" onClick={() => letter(s.id)}>📄 Letter size</button>
-      </p>
+      <div className="receipt-actions np">
+        <Button variant="outline" onClick={closeM}><X /> Close</Button>
+        <Button className="receipt-thermal-action bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.print()}><Printer /> Print receipt</Button>
+        <Button className="receipt-letter-action bg-teal-700 text-white hover:bg-teal-800" onClick={() => letter(s.id)}><FileText /> Letter size</Button>
+      </div>
     </>
   );
 }
@@ -162,10 +167,10 @@ export function LetterModal({ id, sample }: { id?: string; sample?: Sale }) {
         <div style={{ width: "40%", marginTop: 46, borderTop: "1px solid #000", paddingTop: 2, textAlign: "center", fontSize: 11 }}>Customer Signature</div>
         <div style={{ textAlign: "center", marginTop: 12, whiteSpace: "pre-line" }}>{c.lfoot == null ? LF : c.lfoot}</div>
       </div>
-      <p className="np" style={{ textAlign: "center" }}>
-        <button className="btn g" onClick={closeM}>Close</button>{" "}
-        <button className="btn ok" onClick={() => window.print()}>🖨️ Print Letter (1 page)</button>
-      </p>
+      <div className="receipt-actions np">
+        <Button variant="outline" onClick={closeM}><X /> Close</Button>
+        <Button className="receipt-thermal-action bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.print()}><Printer /> Print Letter (1 page)</Button>
+      </div>
     </>
   );
 }
