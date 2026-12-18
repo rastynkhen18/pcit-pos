@@ -129,7 +129,7 @@ function CustomerModal() {
 }
 
 function BrowseModal({ initialQuery = "" }: { initialQuery?: string }) {
-  const { S, cart, setCart, closeM, toast } = useApp();
+  const { S, cart, setCart, toast } = useApp();
   const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState("");
   const cats = ["", ...new Set(S.items.map((item) => item.cat).filter(Boolean))];
@@ -142,11 +142,11 @@ function BrowseModal({ initialQuery = "" }: { initialQuery?: string }) {
     setCart(line ? cart.map((x) => x.id === id ? { ...x, qty: x.qty + 1 } : x) : [...cart, { id, name: item.name, price: item.price, op: item.price, cost: item.cost || 0, qty: 1, tx: item.tx || "T", sn: item.sn || "", w: item.w || "" }]);
   };
   return (
-    <div className="flex flex-col gap-2 text-foreground" style={{ width: "min(760px,94vw)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><h2 style={{ margin: 0 }}>Items</h2><Button variant="outline" size="sm" onClick={closeM}>Done</Button></div>
+    <div className="browse-items-modal flex min-w-0 flex-col gap-2 text-foreground">
+      <h2 className="m-0">Items</h2>
       <Input style={{ width: "100%", margin: "8px 0" }} placeholder="Search name or barcode…" value={query} onChange={(e) => setQuery(e.target.value)} />
-      <div className="mb-2 flex gap-1.5 overflow-x-auto">{cats.map((cat) => <Button key={cat} size="sm" variant={category === cat ? "default" : "outline"} onClick={() => setCategory(cat)}>{cat || "All"}</Button>)}</div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2 overflow-auto" style={{ maxHeight: "56vh" }}>{filtered.map((item) => <Button key={item.id} variant="outline" className="h-auto min-h-20 w-full flex-col items-start whitespace-normal rounded-xl p-3 text-left" onClick={() => add(item.id)}><b className="block">{item.name}</b><span className="font-semibold text-primary">{m2(item.price)}</span><small className="text-muted-foreground">Stock: {item.stock}</small></Button>)}</div>
+      <div className="mb-2 flex flex-wrap gap-1.5">{cats.map((cat) => <Button key={cat} size="sm" variant={category === cat ? "default" : "outline"} className="max-w-full whitespace-normal text-left" onClick={() => setCategory(cat)}>{cat || "All"}</Button>)}</div>
+      <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(150px,100%),1fr))] gap-2 overflow-x-hidden overflow-y-auto" style={{ maxHeight: "56vh" }}>{filtered.map((item) => <Button key={item.id} variant="outline" className="h-auto min-h-20 w-full min-w-0 flex-col items-start whitespace-normal rounded-xl p-3 text-left" onClick={() => add(item.id)}><b className="block">{item.name}</b><span className="font-semibold text-primary">{m2(item.price)}</span><small className="text-muted-foreground">Stock: {item.stock}</small></Button>)}</div>
     </div>
   );
 }
@@ -339,6 +339,7 @@ export default function PosView() {
   const initials = (name: string) => (name.trim().charAt(0) || "W").toUpperCase();
   const itemCode = (id: number) => S.items.find((item) => item.id === id)?.code || "";
   const reprint = () => {
+    if (!cust.n.trim()) return toast("Input customer first");
     const latest = [...S.sales].reverse().find((sale) => !sale.void);
     if (!latest) return toast("No completed sale to reprint");
     receipt(latest.id);
@@ -471,9 +472,9 @@ export default function PosView() {
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={removeSelected} title="Delete Item"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F4</em><span><Trash2 className="size-5" /></span>Delete Item</Button>
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => modal(<CustomerModal />)} title="Set Customer"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F5</em><span><UserRound className="size-5" /></span>Set Customer</Button>
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={changeSelectedQty} title="Change Qty"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F6</em><span><Hash className="size-5" /></span>Change Qty</Button>
-          <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => setPay("Credit")} title="Credit Sale"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F7</em><span><WalletCards className="size-5" /></span>Credit Sale</Button>
-          <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={setPercentDiscount} title="Discount Percent"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F8</em><span><Percent className="size-5" /></span>Discount %</Button>
-          <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={setFixedDiscount} title="Discount Amount"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F9</em><span><BadgePercent className="size-5" /></span>Discount Amount</Button>
+          <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={setPercentDiscount} title="Discount Percent"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F7</em><span><Percent className="size-5" /></span>Discount %</Button>
+          <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={setFixedDiscount} title="Discount Amount"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F8</em><span><BadgePercent className="size-5" /></span>Discount Amount</Button>
+          <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => setPay("Credit")} title="Credit Sale"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F9</em><span><WalletCards className="size-5" /></span>Credit Sale</Button>
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => modal(<BrowseModal />)} title="Browse Items"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F10</em><span><LayoutGrid className="size-5" /></span>Browse Items</Button>
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => drwOpen(toast)} title="Open Drawer"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F11</em><span><Banknote className="size-5" /></span>Open Drawer</Button>
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => setV("shift")} title="Shift"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F12</em><span><Clock3 className="size-5" /></span>Shift</Button>

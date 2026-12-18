@@ -4,7 +4,7 @@ import { useApp } from "@/lib/store";
 import { DEF2, LF, m2, pgStyle, vatCalc, vr, wTxt } from "@/lib/utils";
 import type { Sale } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { FileText, Printer, X } from "lucide-react";
+import { FileText, Printer } from "lucide-react";
 import { CE, LetterLogo, LogoImg, VoidBanner } from "./Bits";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -37,7 +37,7 @@ function ReceiptField({ label }: { label: string }) {
 }
 
 export function ReceiptModal({ id }: { id: string }) {
-  const { S, closeM } = useApp();
+  const { S } = useApp();
   const { letter } = useReceipt();
   const s = S.sales.find((x) => x.id === id);
   const c = S.co, p58 = c.paper === "58";
@@ -87,16 +87,15 @@ export function ReceiptModal({ id }: { id: string }) {
         <div className="text-center">{f2.map((t, i) => <span key={i}>{t}<br /></span>)}</div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 pt-3 print:hidden">
-        <Button variant="outline" onClick={closeM}><X /> Close</Button>
-        <Button className="receipt-thermal-action bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.print()}><Printer /> Print receipt</Button>
-        <Button className="receipt-letter-action bg-teal-700 text-white hover:bg-teal-800" onClick={() => letter(s.id)}><FileText /> Letter size</Button>
+        <Button onClick={() => window.print()}><Printer /> Print receipt</Button>
+        <Button variant="outline" onClick={() => letter(s.id)}><FileText /> Letter size</Button>
       </div>
     </>
   );
 }
 
 export function LetterModal({ id, sample }: { id?: string; sample?: Sale }) {
-  const { S, closeM, save } = useApp();
+  const { S, save } = useApp();
   const s = sample || S.sales.find((x) => x.id === id);
   const root = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -168,8 +167,7 @@ export function LetterModal({ id, sample }: { id?: string; sample?: Sale }) {
         <div style={{ textAlign: "center", marginTop: 12, whiteSpace: "pre-line" }}>{c.lfoot == null ? LF : c.lfoot}</div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 pt-3 print:hidden">
-        <Button variant="outline" onClick={closeM}><X /> Close</Button>
-        <Button className="receipt-thermal-action bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.print()}><Printer /> Print Letter (1 page)</Button>
+        <Button onClick={() => window.print()}><Printer /> Print Letter (1 page)</Button>
       </div>
     </>
   );
