@@ -17,7 +17,6 @@ import {
   Percent,
   Plus,
   Printer,
-  Search,
   ShoppingCart,
   Trash2,
   UserRound,
@@ -420,8 +419,7 @@ export default function PosView() {
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_264px] gap-3 p-3 max-[960px]:grid-cols-[minmax(0,1fr)_230px] max-[720px]:grid-cols-1 max-[720px]:grid-rows-[minmax(240px,1fr)_auto] max-[720px]:gap-2.5 max-[720px]:p-2">
         <div className="flex min-h-0 min-w-0 flex-col">
           <div className="relative z-10 mb-2.5">
-            <Search className="pointer-events-none absolute left-3 top-3.5 z-10 size-4 text-muted-foreground" aria-hidden="true" />
-            <Input ref={sc} className="h-11 pl-10 text-base" placeholder="Scan barcode or type item name, then press Enter…" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onScanKey} />
+            <Input ref={sc} className="h-11 pl-3 text-base" placeholder="Scan barcode or type item name, then press Enter…" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onScanKey} />
             {searchMatches.length > 0 && (
               <div className="absolute left-0 right-0 top-[calc(100%-1px)] max-h-[280px] overflow-y-auto rounded-b-lg border border-border bg-popover shadow-xl">
                 {searchMatches.map((item) => (
@@ -445,16 +443,16 @@ export default function PosView() {
           )}
           <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-border bg-card max-[720px]:min-h-[220px] max-[720px]:max-h-[48vh] [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:whitespace-nowrap [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-[0.68rem] [&_th]:tracking-wide [&_td]:px-2.5 [&_td]:py-2 [&_td]:text-[0.82rem] max-[720px]:[&_th]:p-2 max-[720px]:[&_td]:p-2">
             <table>
-              <thead><tr><th>ITEM ID</th><th>DESCRIPTION</th><th className="text-center">QUANTITY</th><th className="text-right">PRICE</th><th>TAX</th><th className="text-right">TOTAL</th><th /></tr></thead>
+              <thead><tr><th>ITEM ID</th><th>DESCRIPTION</th><th>QUANTITY</th><th>PRICE</th><th>TAX</th><th>TOTAL</th><th /></tr></thead>
               <tbody>{cart.map((line) => (
                 <tr key={line.id} data-id={line.id} className={`cursor-pointer ${selectedLine === line.id ? "bg-primary/10" : ""} hover:bg-accent/70`} onClick={() => setSelectedLine(selectedLine === line.id ? 0 : line.id)}>
                   <td>{itemCode(line.id)}</td>
                   <td>{line.name}{line.op != null && line.op !== line.price ? <><br /><small>list {m2(line.op)}</small></> : null}</td>
-                  <td style={{ whiteSpace: "nowrap", textAlign: "center" }}>
+                  <td style={{ whiteSpace: "nowrap", textAlign: "left" }}>
                     <Button variant="outline" size="icon-sm" aria-label={`Decrease ${line.name} quantity`} onClick={(e) => { e.stopPropagation(); qty(line.id, -1); }}><Minus /></Button>{" "}<b>{line.qty}</b>{" "}
                     <Button variant="outline" size="icon-sm" aria-label={`Increase ${line.name} quantity`} onClick={(e) => { e.stopPropagation(); qty(line.id, 1); }}><Plus /></Button>
                   </td>
-                  <td className="text-right">{m2(line.price)}</td><td>{line.tx || "T"}</td><td className="text-right"><b>{m2(line.price * line.qty)}</b></td>
+                  <td style={{ textAlign: "left" }}>{m2(line.price)}</td><td>{line.tx || "T"}</td><td style={{ textAlign: "left" }}><b>{m2(line.price * line.qty)}</b></td>
                   <td style={{ whiteSpace: "nowrap" }}>
                     {isSvc(S, line) && <Button variant="outline" size="icon-sm" onClick={(e) => { e.stopPropagation(); modal(<EditLine id={line.id} />); }} title="Edit service" aria-label={`Edit ${line.name}`}><Pencil /></Button>}
                     {" "}<Button variant="destructive" size="icon-sm" onClick={(e) => { e.stopPropagation(); setCart(cart.filter((item) => item.id !== line.id)); if (selectedLine === line.id) setSelectedLine(0); }} title="Remove item" aria-label={`Remove ${line.name}`}><X /></Button>
