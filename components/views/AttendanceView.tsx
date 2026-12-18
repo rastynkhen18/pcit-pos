@@ -58,31 +58,31 @@ function PayslipModal({ employee, from, to }: { employee: Employee; from: string
   };
 
   return (
-    <div className="lt">
-      <div className="hd2"><div>{S.co.name}</div><div style={{ textAlign: "right" }}><b style={{ fontSize: 16 }}>{S.co.name}</b><br />{S.co.addr}<br />{S.co.contact}</div></div>
-      <hr />
-      <h2 style={{ textAlign: "center", margin: "4px 0", letterSpacing: 3 }}>PAYSLIP</h2>
-      <div className="hd2"><span>Employee: <b>{employee.n}</b>{employee.pos ? ` · ${employee.pos}` : ""}</span><span>Pay period: <b>{from} to {to}</b></span></div>
-      <table style={{ marginTop: 8 }}>
-        <thead><tr><th>Earnings</th><th className="r">Hours / Days</th><th className="r">Rate</th><th className="r">Amount</th></tr></thead>
+    <div className="box-border mx-auto w-full max-w-[8.5in] bg-white p-[18px] font-sans text-xs leading-[1.35] text-neutral-950 max-[600px]:p-2.5 print:min-h-[10in] print:w-[8.5in] print:max-w-none print:p-[0.2in] print:break-inside-avoid">
+      <div className="flex items-start justify-between gap-4"><div>{S.co.name}</div><div className="text-right"><b className="text-base">{S.co.name}</b><br />{S.co.addr}<br />{S.co.contact}</div></div>
+      <hr className="my-1 border-0 border-t border-neutral-800" />
+      <h2 className="my-1 text-center text-base font-semibold tracking-[3px]">PAYSLIP</h2>
+      <div className="flex items-start justify-between gap-4"><span>Employee: <b>{employee.n}</b>{employee.pos ? ` · ${employee.pos}` : ""}</span><span>Pay period: <b>{from} to {to}</b></span></div>
+      <table className="mt-2 w-full border-collapse text-xs [&_th]:border-b [&_th]:border-neutral-300 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:border-neutral-300 [&_td]:px-2 [&_td]:py-1.5">
+        <thead><tr><th>Earnings</th><th className="text-right">Hours / Days</th><th className="text-right">Rate</th><th className="text-right">Amount</th></tr></thead>
         <tbody>
-          <tr><td>Regular pay</td><td className="r">{reg.toFixed(2)} hrs ({days} day{days === 1 ? "" : "s"})</td><td className="r">{m2(hourly)}/hr</td><td className="r">{m2(regularPay)}</td></tr>
-          <tr><td>Overtime pay (×{employee.otm || 1.25})</td><td className="r">{ot.toFixed(2)} hrs</td><td className="r">{m2(hourly * (employee.otm || 1.25))}/hr</td><td className="r">{m2(overtimePay)}</td></tr>
-          <tr><td colSpan={3}>Allowance / bonus</td><td className="r"><input className="pi" type="number" min="0" step="0.01" value={allowance} onChange={(e) => setAllowance(+e.target.value || 0)} onBlur={savePayslip} /></td></tr>
-          <tr><td colSpan={3}><b>GROSS PAY</b></td><td className="r"><b>{m2(gross)}</b></td></tr>
+          <tr><td>Regular pay</td><td className="text-right">{reg.toFixed(2)} hrs ({days} day{days === 1 ? "" : "s"})</td><td className="text-right">{m2(hourly)}/hr</td><td className="text-right">{m2(regularPay)}</td></tr>
+          <tr><td>Overtime pay (×{employee.otm || 1.25})</td><td className="text-right">{ot.toFixed(2)} hrs</td><td className="text-right">{m2(hourly * (employee.otm || 1.25))}/hr</td><td className="text-right">{m2(overtimePay)}</td></tr>
+          <tr><td colSpan={3}>Allowance / bonus</td><td className="text-right"><input className="w-24 rounded border border-input bg-background px-2 py-1 text-right text-xs print:border-0" type="number" min="0" step="0.01" value={allowance} onChange={(e) => setAllowance(+e.target.value || 0)} onBlur={savePayslip} /></td></tr>
+          <tr><td colSpan={3}><b>GROSS PAY</b></td><td className="text-right"><b>{m2(gross)}</b></td></tr>
         </tbody>
       </table>
-      <table style={{ marginTop: 8 }}>
-        <thead><tr><th colSpan={3}>Deductions</th><th className="r">Amount</th></tr></thead>
+      <table className="mt-2 w-full border-collapse text-xs [&_th]:border-b [&_th]:border-neutral-300 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:border-neutral-300 [&_td]:px-2 [&_td]:py-1.5">
+        <thead><tr><th colSpan={3}>Deductions</th><th className="text-right">Amount</th></tr></thead>
         <tbody>{PAY_DEDUCTIONS.map(([k, label]) => (
-          <tr key={k}><td colSpan={3}>{label}</td><td className="r"><input className="pi" type="number" min="0" step="0.01" value={deductions[k] || 0} onChange={(e) => setDeductions((old) => ({ ...old, [k]: +e.target.value || 0 }))} onBlur={savePayslip} /></td></tr>
-        ))}<tr><td colSpan={3}><b>TOTAL DEDUCTIONS</b></td><td className="r"><b>{m2(deductionsTotal)}</b></td></tr></tbody>
+          <tr key={k}><td colSpan={3}>{label}</td><td className="text-right"><input className="w-24 rounded border border-input bg-background px-2 py-1 text-right text-xs print:border-0" type="number" min="0" step="0.01" value={deductions[k] || 0} onChange={(e) => setDeductions((old) => ({ ...old, [k]: +e.target.value || 0 }))} onBlur={savePayslip} /></td></tr>
+        ))}<tr><td colSpan={3}><b>TOTAL DEDUCTIONS</b></td><td className="text-right"><b>{m2(deductionsTotal)}</b></td></tr></tbody>
       </table>
-      <div className="tr" style={{ margin: "10px 0", fontSize: 16, borderTop: "2px solid #000", borderBottom: "2px solid #000", padding: "4px 0" }}><b>NET PAY</b><b>{m2(net)}</b></div>
+      <div className="my-2.5 flex justify-between border-y-2 border-neutral-900 py-1 text-base"><b>NET PAY</b><b>{m2(net)}</b></div>
       <b>Daily time record</b>
-      <table><thead><tr><th>Date</th><th>Time In</th><th>Time Out</th><th className="r">Hours</th></tr></thead><tbody>{records.map((a) => <tr key={a.id}><td>{day(a.in)}</td><td>{new Date(a.in).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td><td>{a.out ? new Date(a.out).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</td><td className="r">{hours(a).toFixed(2)}</td></tr>)}</tbody></table>
-      <div className="hd2" style={{ marginTop: 34 }}><span style={{ borderTop: "1px solid #000", paddingTop: 2, width: "44%", textAlign: "center" }}>Prepared by</span><span style={{ borderTop: "1px solid #000", paddingTop: 2, width: "44%", textAlign: "center" }}>Received by (Employee signature / date)</span></div>
-      <p className="np" style={{ textAlign: "center" }}><button className="btn g" onClick={closeM}>Close</button>{" "}<button className="btn" onClick={printPayslip}>🖨️ Print payslip</button></p>
+      <table className="w-full border-collapse text-xs [&_th]:border-b [&_th]:border-neutral-300 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:border-neutral-300 [&_td]:px-2 [&_td]:py-1.5"><thead><tr><th>Date</th><th>Time In</th><th>Time Out</th><th className="text-right">Hours</th></tr></thead><tbody>{records.map((a) => <tr key={a.id}><td>{day(a.in)}</td><td>{new Date(a.in).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td><td>{a.out ? new Date(a.out).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</td><td className="text-right">{hours(a).toFixed(2)}</td></tr>)}</tbody></table>
+      <div className="mt-8 flex justify-between gap-6"><span className="w-[44%] border-t border-neutral-900 pt-0.5 text-center">Prepared by</span><span className="w-[44%] border-t border-neutral-900 pt-0.5 text-center">Received by (Employee signature / date)</span></div>
+      <p className="mt-3 text-center print:hidden"><button className="rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground hover:bg-accent" onClick={closeM}>Close</button>{" "}<button className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90" onClick={printPayslip}>🖨️ Print payslip</button></p>
     </div>
   );
 }
@@ -160,7 +160,7 @@ export default function AttendanceView() {
   };
   return (
     <>
-      <div className="card"><h2>🕒 Employee Time In / Time Out</h2><div style={{textAlign:"center"}}><div className="tot" style={{textAlign:"center",fontSize:40}}>{new Date().toLocaleTimeString()}</div><small>{new Date().toLocaleDateString("en-PH",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</small></div>
+      <div className="card"><h2>🕒 Employee Time In / Time Out</h2><div className="text-center"><div className="font-mono text-[40px] font-bold tabular-nums text-primary">{new Date().toLocaleTimeString()}</div><small>{new Date().toLocaleDateString("en-PH",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</small></div>
         {employees.length?<><label>Employee</label><select style={{width:"100%"}} value={selected} onChange={(e)=>setSelected(+e.target.value)}>{employees.map((e)=><option key={e.id} value={e.id}>{e.n}{e.pos?` – ${e.pos}`:""}</option>)}</select><p style={{textAlign:"center",margin:"8px 0"}}>{openRecord?<b style={{color:"var(--ok)"}}>● Timed IN since {timeText(openRecord.in)}</b>:<span style={{color:"var(--mu)"}}>○ Not timed in</span>}</p><div className="row"><button className="btn ok" style={{fontSize:18,padding:16}} disabled={!!openRecord} onClick={clockIn}>⏵ TIME IN</button><button className="btn r" style={{fontSize:18,padding:16}} disabled={!openRecord} onClick={clockOut}>⏹ TIME OUT</button></div></>:<p>No employees yet. {admin()?"Add one below.":"Ask the admin to add employees."}</p>}
       </div>
       <div className="card wrap"><h2>Today’s attendance</h2><table><thead><tr><th>Employee</th><th>Date</th><th>Time In</th><th>Time Out</th><th className="r">Hours</th>{admin()&&<th />}</tr></thead><tbody>{todayRows.map((a)=>{const e=employees.find((x)=>x.id===a.e);return <tr key={a.id}><td>{e?.n||"(deleted)"}</td><td>{day(a.in)}</td><td>{timeText(a.in)}</td><td>{a.out?timeText(a.out):<small>still in</small>}</td><td className="r">{a.out&&e?hours(a,e).toFixed(2):"—"}</td>{admin()&&<td><button className="btn r sm" onClick={async()=>{S.att=attendance.filter((x)=>x.id!==a.id);if(await save()){rerender()}}}>✕</button></td>}</tr>})}</tbody></table></div>

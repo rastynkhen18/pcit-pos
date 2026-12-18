@@ -29,27 +29,27 @@ export default function Login() {
   };
 
   return (
-    <div className="hero">
-      <div className="l" style={co.cover ? { padding: 0 } : undefined}>
+    <div className="grid min-h-dvh grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)] items-stretch bg-background max-[720px]:grid-cols-1">
+      <div className={`flex flex-col items-center justify-center bg-[linear-gradient(145deg,oklch(0.28_0.09_265),var(--primary))] p-8 text-center text-white max-[720px]:hidden ${co.cover ? "p-0" : ""}`}>
         {co.cover ? <CoverImg /> : <div dangerouslySetInnerHTML={{ __html: ILL }} />}
-        {!(co.cover && co.ct === false) && (<><h1 style={{ margin: "10px 0 4px" }}>{co.name}</h1><div>Retail Point of Sale</div></>)}
+        {!(co.cover && co.ct === false) && (<><h1 className="mb-1 mt-2.5 text-2xl font-bold">{co.name}</h1><div className="text-sm opacity-85">Retail Point of Sale</div></>)}
       </div>
-      <div className="rr">
-        <div className="card lg" style={{ width: "100%" }}>
-          <div style={{ textAlign: "center" }}><LogoImg h={80} /><h2>{co.name}</h2><small>Point of Sale – please log in</small></div>
-          <label>📷 Scan barcode to log in</label>
-          <Input autoFocus style={{ width: "100%" }} placeholder="Click here, then scan your badge" autoComplete="off" value={bc}
+      <div className="flex items-center justify-center p-7 max-[720px]:p-4">
+        <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xl">
+          <div className="text-center"><LogoImg h={80} className="mx-auto object-contain" /><h2 className="mb-1 mt-3 text-lg font-semibold">{co.name}</h2><small className="text-muted-foreground">Point of Sale – please log in</small></div>
+          <label className="mb-1 mt-4 block text-xs font-medium text-muted-foreground">📷 Scan barcode to log in</label>
+          <Input autoFocus className="w-full" placeholder="Click here, then scan your badge" autoComplete="off" value={bc}
             onChange={(e) => setBc(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doBc()} />
-          <p style={{ textAlign: "center", margin: "8px 0 0" }}><small>— or log in with username —</small></p>
-          <label>Username</label>
-          <Input style={{ width: "100%" }} value={u} onChange={(e) => setU(e.target.value)} />
-          <label>Password</label>
-          <div style={{ display: "flex", gap: 6 }} onKeyDown={(e) => e.key === "Enter" && doLogin()}><div style={{ flex: 1 }}><PwField value={p} onChange={setP} /></div></div>
-          <p><Button style={{ width: "100%" }} onClick={doLogin}>Log in</Button></p>
-          <p style={{ textAlign: "center", margin: 0 }}>
+          <p className="mb-0 mt-2 text-center"><small className="text-muted-foreground">— or log in with username —</small></p>
+          <label className="mb-1 mt-4 block text-xs font-medium text-muted-foreground">Username</label>
+          <Input className="w-full" value={u} onChange={(e) => setU(e.target.value)} />
+          <label className="mb-1 mt-4 block text-xs font-medium text-muted-foreground">Password</label>
+          <div className="flex gap-1.5" onKeyDown={(e) => e.key === "Enter" && doLogin()}><div className="flex-1"><PwField value={p} onChange={setP} /></div></div>
+          <p className="mt-4"><Button className="w-full" onClick={doLogin}>Log in</Button></p>
+          <p className="m-0 text-center">
             <Button variant="link" size="sm" onClick={() => modal(<ForgotModal />)}>Forgot admin username or password?</Button>
           </p>
-          <p style={{ textAlign: "center" }}><Button variant="outline" size="sm" onClick={toggleFs}>⛶ Full screen</Button></p>
+          <p className="mt-2 text-center"><Button variant="outline" size="sm" onClick={toggleFs}>⛶ Full screen</Button></p>
         </div>
       </div>
     </div>

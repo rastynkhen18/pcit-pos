@@ -23,7 +23,7 @@ function CustBlock({ s }: { s: Sale }) {
   if (!(u.n || u.a || u.c || u.t || u.b)) return null;
   return (
     <>
-      <hr />
+      <hr className="my-1 border-0 border-t border-dashed border-neutral-800" />
       <div>
         {u.n && <>Customer: {u.n}<br /></>}{u.a && <>Address: {u.a}<br /></>}{u.c && <>Contact: {u.c}<br /></>}
         {u.t && <>TIN: {u.t}<br /></>}{u.b && <>Business Style: {u.b}</>}
@@ -33,7 +33,7 @@ function CustBlock({ s }: { s: Sale }) {
 }
 
 function ReceiptField({ label }: { label: string }) {
-  return <div className="fl"><span>{label}</span><i /></div>;
+  return <div className="flex min-h-5 items-baseline justify-between gap-2 pl-1.5 pt-1"><span className="whitespace-nowrap">{label}</span><i className="min-w-3 flex-1 border-b border-neutral-900" /></div>;
 }
 
 export function ReceiptModal({ id }: { id: string }) {
@@ -50,43 +50,43 @@ export function ReceiptModal({ id }: { id: string }) {
   const f2 = (c.f2 == null ? DEF2 : c.f2).split("\n");
   return (
     <>
-      <div className="rc" style={{ width: (p58 ? 48 : 72) + "mm", fontSize: p58 ? 10 : 12 }}>
+      <div className="rc mx-auto max-w-full break-words bg-white font-mono leading-tight text-neutral-950" style={{ width: (p58 ? 48 : 72) + "mm", fontSize: p58 ? 10 : 12 }}>
         <VoidBanner s={s} />
-        <div className="c">
-          <LogoImg /><b>{c.name}</b><br />{c.addr}<br />{c.contact}<br />VAT REG TIN: {c.vtin}<br />MIN: {c.min}<br />SN: {c.sn}
+        <div className="text-center">
+          <LogoImg className="mx-auto mb-1.5 block max-w-full object-contain" /><b>{c.name}</b><br />{c.addr}<br />{c.contact}<br />VAT REG TIN: {c.vtin}<br />MIN: {c.min}<br />SN: {c.sn}
           {c.showTin && c.tin && <><br />TIN/BIR Reg. No.: {c.tin}</>}
         </div>
-        <hr />
+        <hr className="my-1 border-0 border-t border-dashed border-neutral-800" />
         <div>SALES INVOICE No.: {s.id}<br />{new Date(s.t).toLocaleString()}<br />Cashier: {s.cn}</div>
         <CustBlock s={s} />
-        <hr />
-        <div className="hd"><span>ITEM</span><span>PRICE</span></div>
+        <hr className="my-1 border-0 border-t border-dashed border-neutral-800" />
+        <div className="flex items-baseline justify-between gap-2 border-b border-dashed border-neutral-800 font-bold"><span>ITEM</span><span>PRICE</span></div>
         {s.lines.map((l, i) => (
           <div key={i}>
             <div>{l.name}{l.sn && <><br /><small>SN: {l.sn}</small></>}{wTxt(l, s.t) && <><br /><small>{wTxt(l, s.t)}</small></>}</div>
-            <div className="t"><span>{l.qty} x {m2(l.price)}</span><span>{m2(l.qty * l.price)} {l.tx || "T"}</span></div>
+            <div className="flex items-baseline justify-between gap-2"><span>{l.qty} x {m2(l.price)}</span><span className="text-right">{m2(l.qty * l.price)} {l.tx || "T"}</span></div>
           </div>
         ))}
-        <hr />
-        <div className="t"><b>Total Qty</b><b>{s.lines.reduce((a, l) => a + l.qty, 0)}</b></div>
-        <div className="t"><span>Subtotal</span><span>{m2(s.sub)}</span></div>
-        {s.disc > 0 && <div className="t"><span>Discount ({s.dtxt})</span><span>-{m2(s.disc)}</span></div>}
-        <hr />
-        <div className="t"><span>VATable(T)</span><span>{m2(vs)}</span></div>
-        <div className="t"><span>VAT Exempt(X)</span><span>{m2(vx)}</span></div>
-        <div className="t"><span>ZERO(Z)</span><span>{m2(vz)}</span></div>
-        <div className="t"><b>TOTAL SALES</b><b>{m2(ts)}</b></div>
-        <div className="t"><b>AMOUNT DUE</b><b>{m2(s.total)}</b></div>
-        <hr />
-        <div className="t"><span>{s.pay}{s.ref ? ` (${s.ref})` : ""}</span><span>{m2(s.paid)}</span></div>
-        {s.pay === "Cash" && <div className="t"><span>Change</span><span>{m2(s.change)}</span></div>}
-        <hr />
+        <hr className="my-1 border-0 border-t border-dashed border-neutral-800" />
+        <div className="flex items-baseline justify-between gap-2"><b>Total Qty</b><b>{s.lines.reduce((a, l) => a + l.qty, 0)}</b></div>
+        <div className="flex items-baseline justify-between gap-2"><span>Subtotal</span><span>{m2(s.sub)}</span></div>
+        {s.disc > 0 && <div className="flex items-baseline justify-between gap-2"><span>Discount ({s.dtxt})</span><span>-{m2(s.disc)}</span></div>}
+        <hr className="my-1 border-0 border-t border-dashed border-neutral-800" />
+        <div className="flex items-baseline justify-between gap-2"><span>VATable(T)</span><span>{m2(vs)}</span></div>
+        <div className="flex items-baseline justify-between gap-2"><span>VAT Exempt(X)</span><span>{m2(vx)}</span></div>
+        <div className="flex items-baseline justify-between gap-2"><span>ZERO(Z)</span><span>{m2(vz)}</span></div>
+        <div className="flex items-baseline justify-between gap-2"><b>TOTAL SALES</b><b>{m2(ts)}</b></div>
+        <div className="flex items-baseline justify-between gap-2"><b>AMOUNT DUE</b><b>{m2(s.total)}</b></div>
+        <hr className="my-1 border-0 border-t border-dashed border-neutral-800" />
+        <div className="flex items-baseline justify-between gap-2"><span>{s.pay}{s.ref ? ` (${s.ref})` : ""}</span><span>{m2(s.paid)}</span></div>
+        {s.pay === "Cash" && <div className="flex items-baseline justify-between gap-2"><span>Change</span><span>{m2(s.change)}</span></div>}
+        <hr className="my-1 border-0 border-t border-dashed border-neutral-800" />
         <ReceiptField label="Name:" /><ReceiptField label="PWD/Senior ID:" /><ReceiptField label="TIN:" /><ReceiptField label="Address:" /><ReceiptField label="Business Style:" /><ReceiptField label="Signature:" />
-        <div className="c" style={{ marginTop: 12 }}>{c.foot}</div>
-        <hr />
-        <div className="c">{f2.map((t, i) => <span key={i}>{t}<br /></span>)}</div>
+        <div className="mt-3 text-center">{c.foot}</div>
+        <hr className="my-1 border-0 border-t border-dashed border-neutral-800" />
+        <div className="text-center">{f2.map((t, i) => <span key={i}>{t}<br /></span>)}</div>
       </div>
-      <div className="receipt-actions np">
+      <div className="flex flex-wrap items-center justify-center gap-2 pt-3 print:hidden">
         <Button variant="outline" onClick={closeM}><X /> Close</Button>
         <Button className="receipt-thermal-action bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.print()}><Printer /> Print receipt</Button>
         <Button className="receipt-letter-action bg-teal-700 text-white hover:bg-teal-800" onClick={() => letter(s.id)}><FileText /> Letter size</Button>
@@ -124,50 +124,50 @@ export function LetterModal({ id, sample }: { id?: string; sample?: Sale }) {
     }
   };
   const row = (label: string, f: "n" | "a" | "c" | "t" | "b") => (
-    <div className="cdr"><b>{label}:</b><CE value={(s.cust || {})[f] || ""} onChange={(v) => setCust(f, v)} /></div>
+    <div className="flex items-center gap-2 print:[&:has(.ce:empty)]:hidden"><b className="w-32 shrink-0">{label}:</b><CE value={(s.cust || {})[f] || ""} onChange={(v) => setCust(f, v)} /></div>
   );
   return (
     <>
-      <div className="lt" ref={root}>
+      <div className="lt box-border mx-auto w-full max-w-[8.5in] bg-white p-[18px] font-sans text-xs leading-[1.35] text-neutral-950 max-[600px]:p-2.5 max-[600px]:[&_img]:max-w-[130px] print:min-h-[10in] print:w-[8.5in] print:max-w-none print:p-[0.2in] print:break-inside-avoid" ref={root}>
         <VoidBanner s={s} />
-        <div className="hd2">
+        <div className="flex items-start justify-between gap-4 max-[600px]:gap-2">
           <div><LetterLogo /></div>
           <div style={{ textAlign: "right" }}>
-            <b style={{ fontSize: 16 }}>{c.name}</b><br />{c.addr}<br />{c.contact}<br />VAT REG TIN: {c.vtin} · MIN: {c.min} · SN: {c.sn}
+            <b className="text-base leading-normal">{c.name}</b><br />{c.addr}<br />{c.contact}<br />VAT REG TIN: {c.vtin} · MIN: {c.min} · SN: {c.sn}
             {c.showTin && c.tin && <><br />TIN/BIR Reg. No.: {c.tin}</>}
           </div>
         </div>
-        <hr />
-        <div className="hd2"><b>SALES INVOICE No.: {s.id}</b><span>{new Date(s.t).toLocaleString()}</span><span>Cashier: {s.cn}</span></div>
-        <div className="cdb">
+        <hr className="my-1 border-0 border-t border-neutral-800" />
+        <div className="flex items-start justify-between gap-4 max-[600px]:gap-2"><b>SALES INVOICE No.: {s.id}</b><span>{new Date(s.t).toLocaleString()}</span><span>Cashier: {s.cn}</span></div>
+        <div className="mt-2.5 rounded-md border border-neutral-400 p-2">
           <b>CUSTOMER DETAILS</b>
           {row("Name / Company", "n")}{row("Address", "a")}{row("Contact No.", "c")}{row("TIN", "t")}{row("Business Style", "b")}
         </div>
-        <p className="np" style={{ margin: "2px 0", fontSize: 11, color: "#555" }}>Tip: click a yellow field to type or edit the customer details before printing (blank fields are not printed).</p>
-        <table style={{ marginTop: 6 }}>
+        <p className="my-0.5 text-[11px] text-neutral-600 print:hidden">Tip: click a yellow field to type or edit the customer details before printing (blank fields are not printed).</p>
+        <table className="mt-1.5 w-full border-collapse text-xs">
           <tbody>
-            <tr><th>#</th><th>Item</th><th className="r">Qty</th><th className="r">Price</th><th className="r">Amount</th></tr>
+            <tr><th className="border-b-2 border-neutral-900 px-1.5 py-1 text-left font-bold">#</th><th className="border-b-2 border-neutral-900 px-1.5 py-1 text-left font-bold">Item</th><th className="border-b-2 border-neutral-900 px-1.5 py-1 text-right font-bold">Qty</th><th className="border-b-2 border-neutral-900 px-1.5 py-1 text-right font-bold">Price</th><th className="border-b-2 border-neutral-900 px-1.5 py-1 text-right font-bold">Amount</th></tr>
             {s.lines.map((l, n) => (
               <tr key={n}>
-                <td>{n + 1}</td>
-                <td>{l.name}{l.sn && <small> SN: {l.sn}</small>}{wTxt(l, s.t) && <small> {wTxt(l, s.t)}</small>}</td>
-                <td className="r">{l.qty}</td><td className="r">{m2(l.price)}</td><td className="r">{m2(l.qty * l.price)}</td>
+                <td className="border-b border-neutral-300 px-1.5 py-1">{n + 1}</td>
+                <td className="border-b border-neutral-300 px-1.5 py-1">{l.name}{l.sn && <small> SN: {l.sn}</small>}{wTxt(l, s.t) && <small> {wTxt(l, s.t)}</small>}</td>
+                <td className="border-b border-neutral-300 px-1.5 py-1 text-right">{l.qty}</td><td className="border-b border-neutral-300 px-1.5 py-1 text-right">{m2(l.price)}</td><td className="border-b border-neutral-300 px-1.5 py-1 text-right">{m2(l.qty * l.price)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <div style={{ margin: "6px 0 0 auto", width: "55%" }}>
-          <div className="tr"><span>Subtotal</span><span>{m2(s.sub)}</span></div>
-          {s.disc > 0 && <div className="tr"><span>Discount</span><span>-{m2(s.disc)}</span></div>}
-          <div className="tr"><span>Less: Withholding Tax</span><span>{m2(vatCalc(S, s.lines, s.sub, s.total))}</span></div>
-          <div className="tr" style={{ fontSize: 15 }}><b>AMOUNT DUE</b><b>{m2(s.total)}</b></div>
-          <div className="tr"><span>{s.pay}{s.ref ? ` (${s.ref})` : ""}</span><span>{m2(s.paid)}</span></div>
-          {s.pay === "Cash" && <div className="tr"><span>Change</span><span>{m2(s.change)}</span></div>}
+        <div className="ml-auto mt-1.5 w-[55%]">
+          <div className="flex justify-between gap-3"><span>Subtotal</span><span>{m2(s.sub)}</span></div>
+          {s.disc > 0 && <div className="flex justify-between gap-3"><span>Discount</span><span>-{m2(s.disc)}</span></div>}
+          <div className="flex justify-between gap-3"><span>Less: Withholding Tax</span><span>{m2(vatCalc(S, s.lines, s.sub, s.total))}</span></div>
+          <div className="flex justify-between gap-3 text-[15px]"><b>AMOUNT DUE</b><b>{m2(s.total)}</b></div>
+          <div className="flex justify-between gap-3"><span>{s.pay}{s.ref ? ` (${s.ref})` : ""}</span><span>{m2(s.paid)}</span></div>
+          {s.pay === "Cash" && <div className="flex justify-between gap-3"><span>Change</span><span>{m2(s.change)}</span></div>}
         </div>
-        <div style={{ width: "40%", marginTop: 46, borderTop: "1px solid #000", paddingTop: 2, textAlign: "center", fontSize: 11 }}>Customer Signature</div>
+        <div className="mt-12 w-[40%] border-t border-neutral-900 pt-0.5 text-center text-[11px]">Customer Signature</div>
         <div style={{ textAlign: "center", marginTop: 12, whiteSpace: "pre-line" }}>{c.lfoot == null ? LF : c.lfoot}</div>
       </div>
-      <div className="receipt-actions np">
+      <div className="flex flex-wrap items-center justify-center gap-2 pt-3 print:hidden">
         <Button variant="outline" onClick={closeM}><X /> Close</Button>
         <Button className="receipt-thermal-action bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.print()}><Printer /> Print Letter (1 page)</Button>
       </div>

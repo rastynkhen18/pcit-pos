@@ -41,7 +41,7 @@ export default function BackupView() {
         <h2>Backup &amp; restore</h2>
         <p>Data is saved to Supabase. A snapshot is also kept at every shift open/close and every 10 sales (last 5 kept).</p>
         <p><button className="btn" onClick={async () => { snap(S); if (!(await save())) return; rerender(); toast("Backup saved"); }}>Backup now</button></p>
-        {S.bk.map((b, i) => <div className="ln" key={b.t}><span>{new Date(b.t).toLocaleString()}</span><button className="btn g sm" onClick={() => restore(S.bk[i].d)}>Restore</button></div>)}
+        {S.bk.map((b, i) => <div className="flex items-center justify-between gap-2 border-b border-border py-2" key={b.t}><span>{new Date(b.t).toLocaleString()}</span><button className="btn g sm" onClick={() => restore(S.bk[i].d)}>Restore</button></div>)}
         <h3>Copy full backup (paste into Notepad and keep safe)</h3>
         <textarea readOnly style={{ width: "100%", height: 90 }} value={d} onClick={(e) => e.currentTarget.select()} />
         <h3>Restore from pasted backup</h3>

@@ -7,11 +7,11 @@ import { Input } from "@/components/ui/input";
 import type { Item, Sale } from "@/lib/types";
 import { Eye, EyeOff } from "lucide-react";
 
-export function LogoImg({ h }: { h?: number }) {
+export function LogoImg({ h, className }: { h?: number; className?: string }) {
   const { S } = useApp(); const c = S.co;
   if (!c.logo) return null;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={c.logo} alt="logo" style={{ height: h || c.lh, width: h ? "auto" : "100%", maxWidth: "100%", objectFit: c.fit as never }} />;
+  return <img className={className} src={c.logo} alt="logo" style={{ height: h || c.lh, width: h ? "auto" : "100%", maxWidth: "100%", objectFit: c.fit as never }} />;
 }
 export function LetterLogo() {
   const { S } = useApp(); const c = S.co;
@@ -42,9 +42,9 @@ export function Thumb({ i }: { i: Item }) {
   for (const c of i.name) h = (h * 31 + c.charCodeAt(0)) % 360;
   const m = EM.find((x) => x[0].test(i.name + " " + i.cat));
   return (
-    <div className="th" style={{ background: i.img ? "#fff" : `linear-gradient(135deg,hsl(${h} 70% 92%),hsl(${h} 60% 78%))`, fontSize: 38 }}>
+    <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-card text-4xl text-center" style={{ background: i.img ? "#fff" : `linear-gradient(135deg,hsl(${h} 70% 92%),hsl(${h} 60% 78%))` }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {i.img ? <img src={i.img} alt="" /> : m ? m[1] : "📦"}
+      {i.img ? <img className="size-full object-contain" src={i.img} alt="" /> : m ? m[1] : "📦"}
     </div>
   );
 }
@@ -54,7 +54,7 @@ export function CE({ value, onChange }: { value: string; onChange: (v: string) =
   const r = useRef<HTMLSpanElement>(null);
   useEffect(() => { if (r.current) r.current.textContent = value; /* eslint-disable-next-line */ }, []);
   return (
-    <span ref={r} className="ce" contentEditable suppressContentEditableWarning data-ph="click to type"
+    <span ref={r} className="ce block min-h-5 min-w-0 flex-1 rounded bg-amber-100 px-1.5 py-px outline-none empty:before:text-muted-foreground empty:before:content-[attr(data-ph)] focus-visible:bg-amber-50 focus-visible:ring-2 focus-visible:ring-ring/40 print:bg-transparent print:empty:before:hidden" contentEditable suppressContentEditableWarning data-ph="click to type"
       onPaste={(e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); }}
       onInput={(e) => { const el = e.currentTarget; if (!el.innerText.trim()) el.innerHTML = ""; onChange(el.innerText.trim()); }} />
   );
