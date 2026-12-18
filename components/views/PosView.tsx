@@ -26,7 +26,6 @@ import {
   Pencil,
   X,
 } from "lucide-react";
-import { LogoImg } from "../Bits";
 import { useReceipt } from "../Receipt";
 
 const isSvc = (S: ReturnType<typeof useApp>["S"], l: Line) =>
@@ -387,10 +386,9 @@ export default function PosView() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-muted text-foreground">
       <div className="flex min-h-[92px] items-center justify-between gap-4 border-b border-border bg-card px-5 py-3.5 max-[720px]:min-h-[70px] max-[720px]:px-3 max-[720px]:py-2.5">
         <div className="flex min-w-0 items-center gap-3">
-          {S.co.logo ? <LogoImg h={54} className="max-w-[120px] object-contain max-[720px]:max-w-[76px]" /> : null}
           <div className="min-w-0"><b className="block overflow-hidden text-ellipsis whitespace-nowrap text-xl leading-tight max-[720px]:max-w-[140px] max-[720px]:text-base">{S.co.name}</b><small className="mt-1 block text-[0.68rem] font-semibold tracking-[0.16em] text-muted-foreground max-[720px]:hidden">POINT OF SALE</small></div>
         </div>
-        <div className="shrink-0 text-right"><small className="mb-1 block text-[0.68rem] font-semibold tracking-wide text-muted-foreground max-[720px]:hidden">TOTAL</small><div className="text-[clamp(30px,4vw,48px)] font-bold leading-none tracking-tight text-primary max-[420px]:text-[26px]">{m2(T.total)}</div><div className="mt-1 text-xs text-muted-foreground max-[720px]:hidden">Subtotal {m2(T.sub)} · Discount -{m2(T.d)} · VAT {m2(vatCalc(S, cart, T.sub, T.total))}</div></div>
+        <div className="shrink-0 text-right"><small className="mb-1 block text-[0.68rem] font-semibold tracking-wide text-muted-foreground max-[720px]:hidden">TOTAL</small><div className="text-[clamp(30px,4vw,48px)] font-bold leading-none tracking-tight text-primary max-[420px]:text-[26px]">{m2(T.total)}</div><div className="mt-1 flex justify-end gap-4 text-xs text-muted-foreground max-[720px]:hidden"><span>Subtotal {m2(T.sub)}</span><span>Discount -{m2(T.d)}</span><span>VAT {m2(vatCalc(S, cart, T.sub, T.total))}</span></div></div>
       </div>
       <div className="flex min-h-16 items-center justify-between gap-x-5 gap-y-2 overflow-x-auto border-b border-border bg-card px-5 py-2.5 max-[720px]:justify-start max-[720px]:px-3 [&>div]:min-w-0 [&_small]:mb-1 [&_small]:block [&_small]:text-[0.68rem] [&_small]:font-semibold [&_small]:tracking-wide [&_small]:text-muted-foreground [&_b]:text-sm [&_.av]:mr-2 [&_.av]:inline-flex [&_.av]:size-[26px] [&_.av]:items-center [&_.av]:justify-center [&_.av]:rounded-full [&_.av]:border [&_.av]:border-border [&_.av]:bg-secondary [&_.av]:text-xs [&_.av]:font-semibold [&_.av]:text-secondary-foreground [&_.av]:align-middle max-[720px]:[&>div:nth-child(2)]:hidden max-[420px]:[&>div:nth-child(4)]:hidden">
         <div><small>DOCUMENT</small><b className="text-primary">{documentNumber}</b></div>

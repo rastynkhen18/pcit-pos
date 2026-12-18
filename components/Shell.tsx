@@ -62,7 +62,7 @@ export default function Shell() {
   return (
     <div className={`flex min-h-dvh bg-background text-foreground max-[720px]:h-auto max-[720px]:flex-col max-[720px]:overflow-visible ${V === "pos" ? "h-dvh overflow-hidden max-[720px]:h-auto" : ""}`}>
       <aside className="flex w-[232px] shrink-0 flex-col gap-1 border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground print:hidden max-[960px]:w-[196px] max-[960px]:basis-[196px] max-[720px]:sticky max-[720px]:top-0 max-[720px]:z-50 max-[720px]:w-full max-[720px]:basis-auto max-[720px]:flex-row max-[720px]:overflow-x-auto max-[720px]:border-r-0 max-[720px]:border-b max-[720px]:p-1.5">
-        <div className="flex min-h-16 items-center gap-2.5 overflow-hidden border-b border-sidebar-border px-2.5 pb-4 text-sm font-semibold max-[720px]:hidden">{S.co.logo ? <LogoImg h={38} /> : null}{S.co.name}</div>
+        <div className="flex min-h-16 items-center gap-2.5 overflow-hidden border-b border-sidebar-border px-2.5 pb-4 text-sm font-semibold max-[720px]:hidden">{S.co.logo ? <LogoImg h={38} /> : null}</div>
         {tabs.map((t) => {
           const Icon = NAV_ICONS[t[0]];
           return <Button key={t[0]} variant={V === t[0] ? "secondary" : "ghost"} className="h-10 min-h-10 justify-start gap-2.5 px-2.5 text-left max-[720px]:h-9 max-[720px]:min-h-9 max-[720px]:shrink-0" onClick={() => setV(t[0])}><Icon aria-hidden="true" /><span className="overflow-hidden text-ellipsis">{t[1]}</span></Button>;
@@ -70,14 +70,14 @@ export default function Shell() {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="relative z-40 flex min-h-[58px] items-center gap-3 border-b border-border bg-card px-5 py-2.5 text-foreground print:hidden max-[720px]:min-h-12 max-[720px]:px-3">
-          <div className="flex min-w-0 flex-col leading-tight"><b className="text-sm">{(tabs.find((t) => t[0] === V) || [])[1]}</b><span className="mt-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground">{S.co.name}</span></div>
+          <div className="flex min-w-0 flex-col leading-tight"><b className="text-sm">{(tabs.find((t) => t[0] === V) || [])[1]}</b></div>
           <span className="flex-1" />
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><i className={`size-2 rounded-full ${sh ? "bg-[var(--ok)] ring-2 ring-[var(--ok)]/15" : "bg-muted-foreground"}`} />{sh ? "Shift open" : "No shift"}</span>
           <span className="inline-flex items-center gap-1.5 text-sm font-medium">{U!.n}<small className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{U!.r}</small></span>
           <Button variant="outline" size="sm" onClick={toggleFs} title="Full screen">⛶ <span className="max-[500px]:hidden">Full screen</span></Button>
           <Button variant="ghost" size="sm" onClick={() => login(null)}><LogOut aria-hidden="true" /><span className="max-[500px]:hidden">Log out</span></Button>
         </header>
-        <main className={`mx-auto w-full max-w-[1440px] min-w-0 p-5 max-[720px]:p-2.5 ${V === "pos" ? "flex min-h-0 max-w-none flex-1 p-3 max-[720px]:p-2.5" : ""}
+        <main className={`w-full max-w-none min-w-0 p-5 max-[720px]:p-2.5 ${V === "pos" ? "flex min-h-0 max-w-none flex-1 p-3 max-[720px]:p-2.5" : ""}
           [&_.card]:mb-4 [&_.card]:rounded-xl [&_.card]:border [&_.card]:border-border [&_.card]:bg-card [&_.card]:p-4 [&_.card]:text-card-foreground [&_.card]:shadow-sm
           [&_.wrap]:overflow-x-auto [&_.row]:flex [&_.row]:flex-wrap [&_.row]:items-end [&_.row]:gap-2.5
           [&_.btn]:inline-flex [&_.btn]:min-h-9 [&_.btn]:items-center [&_.btn]:justify-center [&_.btn]:gap-1.5 [&_.btn]:rounded-lg [&_.btn]:border [&_.btn]:border-transparent [&_.btn]:bg-primary [&_.btn]:px-3 [&_.btn]:py-1.5 [&_.btn]:text-sm [&_.btn]:font-medium [&_.btn]:text-primary-foreground [&_.btn]:transition-colors [&_.btn]:hover:bg-primary/90 [&_.btn]:focus-visible:outline-none [&_.btn]:focus-visible:ring-2 [&_.btn]:focus-visible:ring-ring [&_.btn]:disabled:pointer-events-none [&_.btn]:disabled:opacity-50

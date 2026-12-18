@@ -184,7 +184,7 @@ export default function AttendanceView() {
       <Card>
         <CardHeader><CardTitle>Employee time in / time out</CardTitle><CardDescription>Record employee attendance for today.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
-          <div className="text-center"><div className="font-mono text-4xl font-bold tabular-nums text-primary">{new Date().toLocaleTimeString()}</div><p className="text-sm text-muted-foreground">{new Date().toLocaleDateString("en-PH", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</p></div>
+          <div className="text-center"><div className="font-sans text-4xl font-bold tabular-nums text-primary">{new Date().toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit", hour12: true })}</div><p className="text-sm text-muted-foreground">{new Date().toLocaleDateString("en-PH", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</p></div>
           {employees.length ? <>
             <div className="mx-auto max-w-md space-y-2"><label htmlFor="attendance-employee" className="text-sm font-medium">Employee</label><Select id="attendance-employee" value={selected} onChange={(e) => setSelected(+e.target.value)}>{employees.map((e) => <option key={e.id} value={e.id}>{e.n}{e.pos ? ` – ${e.pos}` : ""}</option>)}</Select></div>
             <p className="text-center">{openRecord ? <b className="text-[var(--ok)]">● Timed in since {timeText(openRecord.in)}</b> : <span className="text-muted-foreground">○ Not timed in</span>}</p>
