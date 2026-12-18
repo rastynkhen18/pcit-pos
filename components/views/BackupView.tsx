@@ -2,6 +2,10 @@
 import { useState } from "react";
 import { snap, useApp } from "@/lib/store";
 import type { Store } from "@/lib/types";
+import { Download, HardDriveDownload, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
 export default function BackupView() {
   const { S, save, rerender, toast, replaceStore } = useApp();
@@ -28,26 +32,26 @@ export default function BackupView() {
   const d = JSON.stringify({ ...S, bk: [] });
 
   return (
-    <>
-      <div className="card">
-        <h2>📦 Copy to another computer / device</h2>
-        <p>Download a file that contains your <b>usernames, passwords, items and settings</b>. Restore it in a POS connected to the same Supabase project to replace its current data.</p>
-        <p><button className="btn ok" onClick={() => portable(false)}>⬇ Portable copy (accounts, items, settings)</button> <button className="btn g" onClick={() => portable(true)}>⬇ Full copy (+ sales history)</button></p>
-        <p><small>POS devices connected to the same Supabase project share live data. The file contains passwords and business records, so keep it private and secure.</small></p>
-        <label>Restore from file</label>
-        <input type="file" accept="application/json,.json" onChange={(e) => fromFile(e.target.files?.[0])} />
-      </div>
-      <div className="card">
-        <h2>Backup &amp; restore</h2>
-        <p>Data is saved to Supabase. A snapshot is also kept at every shift open/close and every 10 sales (last 5 kept).</p>
-        <p><button className="btn" onClick={async () => { snap(S); if (!(await save())) return; rerender(); toast("Backup saved"); }}>Backup now</button></p>
-        {S.bk.map((b, i) => <div className="flex items-center justify-between gap-2 border-b border-border py-2" key={b.t}><span>{new Date(b.t).toLocaleString()}</span><button className="btn g sm" onClick={() => restore(S.bk[i].d)}>Restore</button></div>)}
-        <h3>Copy full backup (paste into Notepad and keep safe)</h3>
-        <textarea readOnly style={{ width: "100%", height: 90 }} value={d} onClick={(e) => e.currentTarget.select()} />
-        <h3>Restore from pasted backup</h3>
-        <textarea style={{ width: "100%", height: 90 }} value={paste} onChange={(e) => setPaste(e.target.value)} />
-        <p><button className="btn r" onClick={() => restore(paste)}>Restore pasted backup</button></p>
-      </div>
-    </>
+    <div className="space-y-4">
+      <Card>
+        <CardHeader><CardTitle>Copy to another computer / device</CardTitle><CardDescription>Export a JSON copy for another POS device connected to the same Supabase project.</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <p>Download a file that contains your <b>usernames, passwords, items and settings</b>. Restoring it replaces the destination POS data.</p>
+          <div className="flex flex-wrap gap-2"><Button onClick={() => portable(false)}><Download aria-hidden="true" />Portable copy (accounts, items, settings)</Button><Button variant="outline" onClick={() => portable(true)}><Download aria-hidden="true" />Full copy (+ sales history)</Button></div>
+          <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-muted-foreground">POS devices connected to the same Supabase project share live data. Export files contain passwords and business records, so keep them private and secure.</p>
+          <div className="max-w-md space-y-1.5"><label htmlFor="backup-file" className="text-sm font-medium">Restore from file</label><Input id="backup-file" type="file" accept="application/json,.json" className="h-auto min-h-9 file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => fromFile(e.target.files?.[0])} /></div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>Backup &amp; restore</CardTitle><CardDescription>Data is saved to Supabase. A snapshot is also kept at every shift open/close and every 10 sales (last 5 kept).</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <Button onClick={async () => { snap(S); if (!(await save())) return; rerender(); toast("Backup saved"); }}><HardDriveDownload aria-hidden="true" />Backup now</Button>
+          {!!S.bk.length && <div className="divide-y rounded-lg border">{S.bk.map((b, i) => <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" key={b.t}><span className="text-sm">{new Date(b.t).toLocaleString()}</span><Button variant="outline" size="sm" onClick={() => restore(S.bk[i].d)}><RotateCcw aria-hidden="true" />Restore</Button></div>)}</div>}
+          <div className="space-y-1.5"><label htmlFor="backup-copy" className="text-sm font-medium">Copy full backup (paste into Notepad and keep safe)</label><textarea id="backup-copy" readOnly className="min-h-24 w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={d} onClick={(e) => e.currentTarget.select()} /></div>
+          <div className="space-y-1.5"><label htmlFor="backup-restore" className="text-sm font-medium">Restore from pasted backup</label><textarea id="backup-restore" className="min-h-24 w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={paste} onChange={(e) => setPaste(e.target.value)} /></div>
+          <Button variant="destructive" onClick={() => restore(paste)}><RotateCcw aria-hidden="true" />Restore pasted backup</Button>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

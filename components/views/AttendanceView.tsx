@@ -3,6 +3,15 @@ import { useState } from "react";
 import { useApp } from "@/lib/store";
 import { day, m2, pgStyle, today } from "@/lib/utils";
 import type { Employee } from "@/lib/types";
+import { Pencil, Plus, Printer, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Pagination } from "@/components/ui/pagination";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+const PAGE_SIZE = 10;
 
 const blankEmployee = (): Employee => ({ id: 0, n: "", pos: "", rate: 0, std: 8, otm: 1.25, brk: 1 });
 const PAY_DEDUCTIONS = [
@@ -68,31 +77,34 @@ function PayslipModal({ employee, from, to }: { employee: Employee; from: string
         <tbody>
           <tr><td>Regular pay</td><td className="text-right">{reg.toFixed(2)} hrs ({days} day{days === 1 ? "" : "s"})</td><td className="text-right">{m2(hourly)}/hr</td><td className="text-right">{m2(regularPay)}</td></tr>
           <tr><td>Overtime pay (×{employee.otm || 1.25})</td><td className="text-right">{ot.toFixed(2)} hrs</td><td className="text-right">{m2(hourly * (employee.otm || 1.25))}/hr</td><td className="text-right">{m2(overtimePay)}</td></tr>
-          <tr><td colSpan={3}>Allowance / bonus</td><td className="text-right"><input className="w-24 rounded border border-input bg-background px-2 py-1 text-right text-xs print:border-0" type="number" min="0" step="0.01" value={allowance} onChange={(e) => setAllowance(+e.target.value || 0)} onBlur={savePayslip} /></td></tr>
+          <tr><td colSpan={3}>Allowance / bonus</td><td className="text-right"><Input className="ml-auto h-7 w-24 text-right text-xs print:border-0" type="number" min="0" step="0.01" value={allowance} onChange={(e) => setAllowance(+e.target.value || 0)} onBlur={savePayslip} /></td></tr>
           <tr><td colSpan={3}><b>GROSS PAY</b></td><td className="text-right"><b>{m2(gross)}</b></td></tr>
         </tbody>
       </table>
       <table className="mt-2 w-full border-collapse text-xs [&_th]:border-b [&_th]:border-neutral-300 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:border-neutral-300 [&_td]:px-2 [&_td]:py-1.5">
         <thead><tr><th colSpan={3}>Deductions</th><th className="text-right">Amount</th></tr></thead>
         <tbody>{PAY_DEDUCTIONS.map(([k, label]) => (
-          <tr key={k}><td colSpan={3}>{label}</td><td className="text-right"><input className="w-24 rounded border border-input bg-background px-2 py-1 text-right text-xs print:border-0" type="number" min="0" step="0.01" value={deductions[k] || 0} onChange={(e) => setDeductions((old) => ({ ...old, [k]: +e.target.value || 0 }))} onBlur={savePayslip} /></td></tr>
+          <tr key={k}><td colSpan={3}>{label}</td><td className="text-right"><Input aria-label={label} className="ml-auto h-7 w-24 text-right text-xs print:border-0" type="number" min="0" step="0.01" value={deductions[k] || 0} onChange={(e) => setDeductions((old) => ({ ...old, [k]: +e.target.value || 0 }))} onBlur={savePayslip} /></td></tr>
         ))}<tr><td colSpan={3}><b>TOTAL DEDUCTIONS</b></td><td className="text-right"><b>{m2(deductionsTotal)}</b></td></tr></tbody>
       </table>
       <div className="my-2.5 flex justify-between border-y-2 border-neutral-900 py-1 text-base"><b>NET PAY</b><b>{m2(net)}</b></div>
       <b>Daily time record</b>
       <table className="w-full border-collapse text-xs [&_th]:border-b [&_th]:border-neutral-300 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:border-neutral-300 [&_td]:px-2 [&_td]:py-1.5"><thead><tr><th>Date</th><th>Time In</th><th>Time Out</th><th className="text-right">Hours</th></tr></thead><tbody>{records.map((a) => <tr key={a.id}><td>{day(a.in)}</td><td>{new Date(a.in).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td><td>{a.out ? new Date(a.out).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</td><td className="text-right">{hours(a).toFixed(2)}</td></tr>)}</tbody></table>
       <div className="mt-8 flex justify-between gap-6"><span className="w-[44%] border-t border-neutral-900 pt-0.5 text-center">Prepared by</span><span className="w-[44%] border-t border-neutral-900 pt-0.5 text-center">Received by (Employee signature / date)</span></div>
-      <p className="mt-3 text-center print:hidden"><button className="rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground hover:bg-accent" onClick={closeM}>Close</button>{" "}<button className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90" onClick={printPayslip}>🖨️ Print payslip</button></p>
+      <p className="mt-3 flex justify-center gap-2 print:hidden"><Button variant="outline" onClick={closeM}>Close</Button><Button onClick={printPayslip}><Printer aria-hidden="true" />Print payslip</Button></p>
     </div>
   );
 }
 
 export default function AttendanceView() {
-  const { S, U, save, rerender, toast, admin, modal, closeM } = useApp();
+  const { S, save, rerender, toast, admin, modal } = useApp();
   const employees = S.emp || [], attendance = S.att || [];
   const [selected, setSelected] = useState(employees[0]?.id || 0);
   const [edit, setEdit] = useState<number | null>(null);
   const [form, setForm] = useState<Employee>(blankEmployee());
+  const [attendancePage, setAttendancePage] = useState(1);
+  const [employeePage, setEmployeePage] = useState(1);
+  const [payrollPage, setPayrollPage] = useState(1);
   const [from, setFrom] = useState(() => {
     const d = new Date(), y=d.getFullYear(), m=d.getMonth();
     return day(d.getDate()<=15 ? new Date(y,m,1) : new Date(y,m,16));
@@ -151,6 +163,15 @@ export default function AttendanceView() {
   const totalDeductions=totals.reduce((a,x)=>a+x.p.deductions,0);
   const totalNet=totals.reduce((a,x)=>a+x.p.net,0);
   const todayRows=attendance.filter((a)=>day(a.in)===today()||!a.out).sort((a,b)=>b.in-a.in);
+  const attendancePageCount=Math.max(1,Math.ceil(todayRows.length/PAGE_SIZE));
+  const currentAttendancePage=Math.min(attendancePage,attendancePageCount);
+  const visibleAttendance=todayRows.slice((currentAttendancePage-1)*PAGE_SIZE,currentAttendancePage*PAGE_SIZE);
+  const employeePageCount=Math.max(1,Math.ceil(employees.length/PAGE_SIZE));
+  const currentEmployeePage=Math.min(employeePage,employeePageCount);
+  const visibleEmployees=employees.slice((currentEmployeePage-1)*PAGE_SIZE,currentEmployeePage*PAGE_SIZE);
+  const payrollPageCount=Math.max(1,Math.ceil(totals.length/PAGE_SIZE));
+  const currentPayrollPage=Math.min(payrollPage,payrollPageCount);
+  const visiblePayroll=totals.slice((currentPayrollPage-1)*PAGE_SIZE,currentPayrollPage*PAGE_SIZE);
   const setRange=(type:"week"|"half1"|"half2"|"month")=>{
     const d=new Date(),y=d.getFullYear(),m=d.getMonth();
     if(type==="week"){const w=(d.getDay()+6)%7;setFrom(day(new Date(y,m,d.getDate()-w)));setTo(day(new Date(y,m,d.getDate()-w+6)));}
@@ -159,29 +180,80 @@ export default function AttendanceView() {
     if(type==="month"){setFrom(day(new Date(y,m,1)));setTo(day(new Date(y,m+1,0)));}
   };
   return (
-    <>
-      <div className="card"><h2>🕒 Employee Time In / Time Out</h2><div className="text-center"><div className="font-mono text-[40px] font-bold tabular-nums text-primary">{new Date().toLocaleTimeString()}</div><small>{new Date().toLocaleDateString("en-PH",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</small></div>
-        {employees.length?<><label>Employee</label><select style={{width:"100%"}} value={selected} onChange={(e)=>setSelected(+e.target.value)}>{employees.map((e)=><option key={e.id} value={e.id}>{e.n}{e.pos?` – ${e.pos}`:""}</option>)}</select><p style={{textAlign:"center",margin:"8px 0"}}>{openRecord?<b style={{color:"var(--ok)"}}>● Timed IN since {timeText(openRecord.in)}</b>:<span style={{color:"var(--mu)"}}>○ Not timed in</span>}</p><div className="row"><button className="btn ok" style={{fontSize:18,padding:16}} disabled={!!openRecord} onClick={clockIn}>⏵ TIME IN</button><button className="btn r" style={{fontSize:18,padding:16}} disabled={!openRecord} onClick={clockOut}>⏹ TIME OUT</button></div></>:<p>No employees yet. {admin()?"Add one below.":"Ask the admin to add employees."}</p>}
-      </div>
-      <div className="card wrap"><h2>Today’s attendance</h2><table><thead><tr><th>Employee</th><th>Date</th><th>Time In</th><th>Time Out</th><th className="r">Hours</th>{admin()&&<th />}</tr></thead><tbody>{todayRows.map((a)=>{const e=employees.find((x)=>x.id===a.e);return <tr key={a.id}><td>{e?.n||"(deleted)"}</td><td>{day(a.in)}</td><td>{timeText(a.in)}</td><td>{a.out?timeText(a.out):<small>still in</small>}</td><td className="r">{a.out&&e?hours(a,e).toFixed(2):"—"}</td>{admin()&&<td><button className="btn r sm" onClick={async()=>{S.att=attendance.filter((x)=>x.id!==a.id);if(await save()){rerender()}}}>✕</button></td>}</tr>})}</tbody></table></div>
-      {admin()&&<>
-        <div className="card"><h2>👷 Employees {edit?"– editing":""}</h2><div className="row">
-          <div style={{flex:2}}><label>Full name</label><input style={{width:"100%"}} value={form.n} onChange={(e)=>setForm({...form,n:e.target.value})}/></div><div><label>Position</label><input style={{width:"100%"}} value={form.pos} onChange={(e)=>setForm({...form,pos:e.target.value})}/></div><div><label>Daily rate ₱</label><input type="number" min="0" value={form.rate||""} onChange={(e)=>setForm({...form,rate:+e.target.value})}/></div><div><label>Hours / day</label><input type="number" step="0.5" value={form.std} onChange={(e)=>setForm({...form,std:+e.target.value||8})}/></div><div><label>OT rate ×</label><input type="number" step="0.01" value={form.otm} onChange={(e)=>setForm({...form,otm:+e.target.value||1.25})}/></div><div><label>Unpaid break (hrs)</label><input type="number" step="0.25" value={form.brk} onChange={(e)=>setForm({...form,brk:+e.target.value||0})}/></div>
-        </div><p><button className="btn" onClick={saveEmployee}>{edit?"Save changes":"Add employee"}</button>{edit&&<button className="btn g" style={{marginLeft:6}} onClick={()=>{setEdit(null);setForm(blankEmployee())}}>Cancel</button>}</p><div className="wrap"><table><thead><tr><th>Name</th><th>Position</th><th className="r">Daily rate</th><th className="r">Hrs/day</th><th className="r">OT ×</th><th /></tr></thead><tbody>{employees.map((e)=><tr key={e.id}><td>{e.n}</td><td>{e.pos}</td><td className="r">{m2(e.rate)}</td><td className="r">{e.std}</td><td className="r">{e.otm}</td><td><button className="btn g sm" onClick={()=>{setEdit(e.id);setForm({...e})}}>Edit</button>{" "}<button className="btn r sm" onClick={async()=>{if(!confirm("Delete this employee and all time records?"))return;S.emp=employees.filter((x)=>x.id!==e.id);S.att=attendance.filter((x)=>x.e!==e.id);if(await save()){rerender()}}}>✕</button></td></tr>)}</tbody></table></div></div>
-        <div className="card wrap">
-          <h2 className="np">💰 Payroll</h2>
-          <div className="row np"><div><label>From</label><input type="date" style={{ width:"100%" }} value={from} onChange={(e)=>setFrom(e.target.value)} /></div><div><label>To</label><input type="date" style={{ width:"100%" }} value={to} onChange={(e)=>setTo(e.target.value)} /></div></div>
-          <p className="np"><button className="btn g sm" onClick={()=>setRange("week")}>This week</button>{" "}<button className="btn g sm" onClick={()=>setRange("half1")}>1st–15th</button>{" "}<button className="btn g sm" onClick={()=>setRange("half2")}>16th–end</button>{" "}<button className="btn g sm" onClick={()=>setRange("month")}>Whole month</button></p>
-          <div style={{textAlign:"center"}}><h2 style={{margin:"4px 0"}}>{S.co.name} – Payroll</h2><small>Period: {from} to {to}</small></div>
-          <table style={{marginTop:8}}>
-            <thead><tr><th>Employee</th><th className="r">Days</th><th className="r">Reg. hrs</th><th className="r">OT hrs</th><th className="r">Gross</th><th className="r">Deductions</th><th className="r">Net pay</th><th className="r np"></th></tr></thead>
-            <tbody>{totals.map(({e,p})=><tr key={e.id}><td>{e.n}</td><td className="r">{p.days}</td><td className="r">{p.reg.toFixed(2)}</td><td className="r">{p.ot.toFixed(2)}</td><td className="r">{m2(p.gross)}</td><td className="r">{m2(p.deductions)}</td><td className="r"><b>{m2(p.net)}</b></td><td className="r np"><button className="btn sm" onClick={()=>modal(<PayslipModal employee={e} from={from} to={to} />)}>🧾 Payslip</button></td></tr>)}</tbody>
-            <tfoot><tr><td colSpan={4}><b>TOTAL</b></td><td className="r"><b>{m2(totalGross)}</b></td><td className="r"><b>{m2(totalDeductions)}</b></td><td className="r"><b>{m2(totalNet)}</b></td><td className="np"></td></tr></tfoot>
-          </table>
-          <p className="np"><small>Press “Payslip” to enter allowance and deductions (SSS, PhilHealth, Pag-IBIG, tax, cash advance) and print.</small></p>
-          <p className="np"><button className="btn g" onClick={()=>{pgStyle("L");window.print();}}>🖨️ Print payroll summary</button></p>
-        </div>
+    <div className="space-y-4">
+      <Card>
+        <CardHeader><CardTitle>Employee time in / time out</CardTitle><CardDescription>Record employee attendance for today.</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="text-center"><div className="font-mono text-4xl font-bold tabular-nums text-primary">{new Date().toLocaleTimeString()}</div><p className="text-sm text-muted-foreground">{new Date().toLocaleDateString("en-PH", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</p></div>
+          {employees.length ? <>
+            <div className="mx-auto max-w-md space-y-2"><label htmlFor="attendance-employee" className="text-sm font-medium">Employee</label><Select id="attendance-employee" value={selected} onChange={(e) => setSelected(+e.target.value)}>{employees.map((e) => <option key={e.id} value={e.id}>{e.n}{e.pos ? ` – ${e.pos}` : ""}</option>)}</Select></div>
+            <p className="text-center">{openRecord ? <b className="text-[var(--ok)]">● Timed in since {timeText(openRecord.in)}</b> : <span className="text-muted-foreground">○ Not timed in</span>}</p>
+            <div className="flex flex-wrap justify-center gap-2"><Button size="lg" disabled={!!openRecord} onClick={clockIn}>⏵ TIME IN</Button><Button size="lg" variant="destructive" disabled={!openRecord} onClick={clockOut}>⏹ TIME OUT</Button></div>
+          </> : <p className="text-center text-muted-foreground">No employees yet. {admin() ? "Add one below." : "Ask the admin to add employees."}</p>}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Today’s attendance</CardTitle><CardDescription>{todayRows.length} attendance record(s) today or still open.</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <Table><TableHeader><TableRow><TableHead>Employee</TableHead><TableHead>Date</TableHead><TableHead>Time in</TableHead><TableHead>Time out</TableHead><TableHead className="text-right">Hours</TableHead>{admin() && <TableHead />}</TableRow></TableHeader>
+            <TableBody>{visibleAttendance.map((a) => { const e = employees.find((x) => x.id === a.e); return <TableRow key={a.id}><TableCell>{e?.n || "(deleted)"}</TableCell><TableCell>{day(a.in)}</TableCell><TableCell>{timeText(a.in)}</TableCell><TableCell>{a.out ? timeText(a.out) : <span className="text-muted-foreground">Still in</span>}</TableCell><TableCell className="text-right">{a.out && e ? hours(a, e).toFixed(2) : "—"}</TableCell>{admin() && <TableCell><Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" aria-label={`Delete attendance for ${e?.n || "deleted employee"}`} onClick={async () => { S.att = attendance.filter((x) => x.id !== a.id); if (await save()) rerender(); }}><Trash2 aria-hidden="true" /></Button></TableCell>}</TableRow>; })}
+              {!todayRows.length && <TableRow><TableCell colSpan={admin() ? 6 : 5} className="h-24 text-center text-muted-foreground">No attendance records today.</TableCell></TableRow>}
+            </TableBody>
+          </Table>
+          <Pagination page={currentAttendancePage} pageSize={PAGE_SIZE} total={todayRows.length} onPageChange={setAttendancePage} />
+        </CardContent>
+      </Card>
+
+      {admin() && <>
+        <Card>
+          <CardHeader><CardTitle>Employees {edit ? "– editing" : ""}</CardTitle><CardDescription>Set daily rates, working hours, and overtime rules.</CardDescription></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="space-y-1.5"><label htmlFor="employee-name" className="text-sm font-medium">Full name</label><Input id="employee-name" value={form.n} onChange={(e) => setForm({ ...form, n: e.target.value })} /></div>
+              <div className="space-y-1.5"><label htmlFor="employee-position" className="text-sm font-medium">Position</label><Input id="employee-position" value={form.pos} onChange={(e) => setForm({ ...form, pos: e.target.value })} /></div>
+              <div className="space-y-1.5"><label htmlFor="employee-rate" className="text-sm font-medium">Daily rate (₱)</label><Input id="employee-rate" type="number" min="0" step="0.01" value={form.rate || ""} onChange={(e) => setForm({ ...form, rate: +e.target.value })} /></div>
+              <div className="space-y-1.5"><label htmlFor="employee-hours" className="text-sm font-medium">Hours / day</label><Input id="employee-hours" type="number" step="0.5" value={form.std} onChange={(e) => setForm({ ...form, std: +e.target.value || 8 })} /></div>
+              <div className="space-y-1.5"><label htmlFor="employee-ot" className="text-sm font-medium">OT rate ×</label><Input id="employee-ot" type="number" step="0.01" value={form.otm} onChange={(e) => setForm({ ...form, otm: +e.target.value || 1.25 })} /></div>
+              <div className="space-y-1.5"><label htmlFor="employee-break" className="text-sm font-medium">Unpaid break (hrs)</label><Input id="employee-break" type="number" step="0.25" value={form.brk} onChange={(e) => setForm({ ...form, brk: +e.target.value || 0 })} /></div>
+            </div>
+            <div className="flex gap-2"><Button onClick={saveEmployee}><Plus aria-hidden="true" />{edit ? "Save changes" : "Add employee"}</Button>{edit && <Button variant="outline" onClick={() => { setEdit(null); setForm(blankEmployee()); }}>Cancel</Button>}</div>
+            <Table><TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Position</TableHead><TableHead className="text-right">Daily rate</TableHead><TableHead className="text-right">Hours/day</TableHead><TableHead className="text-right">OT ×</TableHead><TableHead className="w-24" /></TableRow></TableHeader>
+              <TableBody>{visibleEmployees.map((e) => <TableRow key={e.id}><TableCell className="font-medium">{e.n}</TableCell><TableCell>{e.pos}</TableCell><TableCell className="text-right">{m2(e.rate)}</TableCell><TableCell className="text-right">{e.std}</TableCell><TableCell className="text-right">{e.otm}</TableCell><TableCell className="whitespace-nowrap"><Button variant="outline" size="icon-sm" aria-label={`Edit ${e.n}`} onClick={() => { setEdit(e.id); setForm({ ...e }); }}><Pencil aria-hidden="true" /></Button>{" "}<Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" aria-label={`Delete ${e.n}`} onClick={async () => { if (!confirm("Delete this employee and all time records?")) return; S.emp = employees.filter((x) => x.id !== e.id); S.att = attendance.filter((x) => x.e !== e.id); if (await save()) rerender(); }}><Trash2 aria-hidden="true" /></Button></TableCell></TableRow>)}
+                {!employees.length && <TableRow><TableCell colSpan={6} className="h-24 text-center text-muted-foreground">No employees added.</TableCell></TableRow>}
+              </TableBody>
+            </Table>
+            <Pagination page={currentEmployeePage} pageSize={PAGE_SIZE} total={employees.length} onPageChange={setEmployeePage} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>Payroll summary</CardTitle><CardDescription>{S.co.name} · {from} to {to}</CardDescription></div><Button className="print:hidden" onClick={() => { pgStyle("L"); window.print(); }}><Printer aria-hidden="true" />Print payroll summary</Button></div></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 print:hidden">
+              <div className="space-y-1.5"><label htmlFor="payroll-from" className="text-sm font-medium">From</label><Input id="payroll-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
+              <div className="space-y-1.5"><label htmlFor="payroll-to" className="text-sm font-medium">To</label><Input id="payroll-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+            </div>
+            <div className="flex flex-wrap gap-2 print:hidden"><Button variant="outline" size="sm" onClick={() => setRange("week")}>This week</Button><Button variant="outline" size="sm" onClick={() => setRange("half1")}>1st–15th</Button><Button variant="outline" size="sm" onClick={() => setRange("half2")}>16th–end</Button><Button variant="outline" size="sm" onClick={() => setRange("month")}>Whole month</Button></div>
+            <div className="hidden print:block text-center"><h2 className="text-xl font-semibold">{S.co.name} – Payroll</h2><small>Period: {from} to {to}</small></div>
+            <div className="print:hidden">
+              <Table><TableHeader><TableRow><TableHead>Employee</TableHead><TableHead className="text-right">Days</TableHead><TableHead className="text-right">Reg. hrs</TableHead><TableHead className="text-right">OT hrs</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Deductions</TableHead><TableHead className="text-right">Net pay</TableHead><TableHead /></TableRow></TableHeader>
+                <TableBody>{visiblePayroll.map(({ e, p }) => <TableRow key={e.id}><TableCell>{e.n}</TableCell><TableCell className="text-right">{p.days}</TableCell><TableCell className="text-right">{p.reg.toFixed(2)}</TableCell><TableCell className="text-right">{p.ot.toFixed(2)}</TableCell><TableCell className="text-right">{m2(p.gross)}</TableCell><TableCell className="text-right">{m2(p.deductions)}</TableCell><TableCell className="text-right font-semibold">{m2(p.net)}</TableCell><TableCell><Button size="sm" onClick={() => modal(<PayslipModal employee={e} from={from} to={to} />)}>Payslip</Button></TableCell></TableRow>)}
+                  {!totals.length && <TableRow><TableCell colSpan={8} className="h-24 text-center text-muted-foreground">No payroll records for this period.</TableCell></TableRow>}
+                  <TableRow className="font-semibold"><TableCell colSpan={4}>TOTAL</TableCell><TableCell className="text-right">{m2(totalGross)}</TableCell><TableCell className="text-right">{m2(totalDeductions)}</TableCell><TableCell className="text-right">{m2(totalNet)}</TableCell><TableCell /></TableRow>
+                </TableBody>
+              </Table>
+              <Pagination page={currentPayrollPage} pageSize={PAGE_SIZE} total={totals.length} onPageChange={setPayrollPage} />
+              <p className="mt-3 text-sm text-muted-foreground">Press “Payslip” to enter allowance and deductions (SSS, PhilHealth, Pag-IBIG, tax, cash advance) and print.</p>
+            </div>
+            <div className="hidden print:block">
+              <Table><TableHeader><TableRow><TableHead>Employee</TableHead><TableHead className="text-right">Days</TableHead><TableHead className="text-right">Reg. hrs</TableHead><TableHead className="text-right">OT hrs</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Deductions</TableHead><TableHead className="text-right">Net pay</TableHead></TableRow></TableHeader>
+                <TableBody>{totals.map(({ e, p }) => <TableRow key={e.id}><TableCell>{e.n}</TableCell><TableCell className="text-right">{p.days}</TableCell><TableCell className="text-right">{p.reg.toFixed(2)}</TableCell><TableCell className="text-right">{p.ot.toFixed(2)}</TableCell><TableCell className="text-right">{m2(p.gross)}</TableCell><TableCell className="text-right">{m2(p.deductions)}</TableCell><TableCell className="text-right">{m2(p.net)}</TableCell></TableRow>)}<TableRow className="font-semibold"><TableCell colSpan={4}>TOTAL</TableCell><TableCell className="text-right">{m2(totalGross)}</TableCell><TableCell className="text-right">{m2(totalDeductions)}</TableCell><TableCell className="text-right">{m2(totalNet)}</TableCell></TableRow></TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
       </>}
-    </>
+    </div>
   );
 }

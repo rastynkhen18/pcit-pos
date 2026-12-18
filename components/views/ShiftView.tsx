@@ -3,6 +3,10 @@ import { useState } from "react";
 import { snap, useApp } from "@/lib/store";
 import { allRets, m2 } from "@/lib/utils";
 import type { Shift } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export function shSum(S: ReturnType<typeof useApp>["S"], s: Shift) {
   const L = S.sales.filter((x) => x.shift === s.id && !x.void), RL = allRets(S).filter((r) => r.shift === s.id);
@@ -33,27 +37,27 @@ export default function ShiftView() {
   };
   const m = s ? shSum(S, s) : null;
   return (
-    <>
-      <div className="card">
-        <h2>Shift</h2>
+    <div className="space-y-4">
+      <Card>
+        <CardHeader><CardTitle>Shift</CardTitle><CardDescription>Manage the current cash drawer session and reconcile cash at closing.</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
         {s && m ? (<>
-          <p>Opened {new Date(s.start).toLocaleString()} · Opening cash {m2(s.oc)}</p>
-          <div className="k"><div>Sales<b>{m.n}</b></div><div>Total<b>{m2(m.total)}</b></div><div>Discounts<b>{m2(m.disc)}</b></div><div>Expected cash<b>{m2(m.exp)}</b></div></div>
-          <p>{Object.entries(m.by).map(([k, v]) => k + ": " + m2(v)).join(" · ")}</p>
-          <label>End of sales – counted cash in drawer</label>
-          <div className="row"><input type="number" value={cc} onChange={(e) => setCc(e.target.value)} /><button className="btn r" onClick={end}>End shift</button></div>
+          <p className="text-sm text-muted-foreground">Opened {new Date(s.start).toLocaleString()} · Opening cash {m2(s.oc)}</p>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[["Sales", m.n], ["Total", m2(m.total)], ["Discounts", m2(m.disc)], ["Expected cash", m2(m.exp)]].map(([label, value]) => <div key={label} className="rounded-lg border bg-muted/30 p-3"><span className="text-sm text-muted-foreground">{label}</span><b className="mt-1 block text-lg">{value}</b></div>)}</div>
+          <p className="text-sm text-muted-foreground">{Object.entries(m.by).map(([k, v]) => k + ": " + m2(v)).join(" · ")}</p>
+          <div className="flex flex-wrap items-end gap-3"><div className="w-full max-w-xs space-y-1.5"><label htmlFor="shift-counted-cash" className="text-sm font-medium">End of sales – counted cash in drawer</label><Input id="shift-counted-cash" type="number" min="0" step="0.01" value={cc} onChange={(e) => setCc(e.target.value)} /></div><Button variant="destructive" onClick={end}>End shift</Button></div>
         </>) : (<>
-          <label>Before sales – opening cash (cash fund)</label>
-          <div className="row"><input type="number" value={oc} onChange={(e) => setOc(e.target.value)} /><button className="btn ok" onClick={open}>Start shift</button></div>
+          <div className="flex flex-wrap items-end gap-3"><div className="w-full max-w-xs space-y-1.5"><label htmlFor="shift-opening-cash" className="text-sm font-medium">Before sales – opening cash (cash fund)</label><Input id="shift-opening-cash" type="number" min="0" step="0.01" value={oc} onChange={(e) => setOc(e.target.value)} /></div><Button onClick={open}>Start shift</Button></div>
         </>)}
-      </div>
-      <div className="card wrap"><h3>Recent shifts</h3><table><tbody>
-        <tr><th>#</th><th>Cashier</th><th>Start</th><th>End</th><th className="r">Sales</th><th className="r">Expected</th><th className="r">Counted</th><th className="r">Variance</th></tr>
-        {mine.map((x) => { const mm = shSum(S, x); return (
-          <tr key={x.id}><td>{x.id}</td><td>{x.cn}</td><td>{new Date(x.start).toLocaleString()}</td><td>{x.end ? new Date(x.end).toLocaleString() : "open"}</td>
-            <td className="r">{m2(mm.total)}</td><td className="r">{m2(mm.exp)}</td><td className="r">{x.end ? m2(x.cc!) : "-"}</td><td className="r">{x.end ? m2(x.cc! - mm.exp) : "-"}</td></tr>
-        ); })}
-      </tbody></table></div>
-    </>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>Recent shifts</CardTitle><CardDescription>Showing the latest {mine.length} shifts.</CardDescription></CardHeader>
+        <CardContent><Table><TableHeader><TableRow><TableHead>#</TableHead><TableHead>Cashier</TableHead><TableHead>Start</TableHead><TableHead>End</TableHead><TableHead className="text-right">Sales</TableHead><TableHead className="text-right">Expected</TableHead><TableHead className="text-right">Counted</TableHead><TableHead className="text-right">Variance</TableHead></TableRow></TableHeader><TableBody>
+          {mine.map((x) => { const mm = shSum(S, x); return <TableRow key={x.id}><TableCell>{x.id}</TableCell><TableCell>{x.cn}</TableCell><TableCell>{new Date(x.start).toLocaleString()}</TableCell><TableCell>{x.end ? new Date(x.end).toLocaleString() : "Open"}</TableCell><TableCell className="text-right">{m2(mm.total)}</TableCell><TableCell className="text-right">{m2(mm.exp)}</TableCell><TableCell className="text-right">{x.end ? m2(x.cc!) : "-"}</TableCell><TableCell className="text-right">{x.end ? m2(x.cc! - mm.exp) : "-"}</TableCell></TableRow>; })}
+          {!mine.length && <TableRow><TableCell colSpan={8} className="h-20 text-center text-muted-foreground">No shift history yet.</TableCell></TableRow>}
+        </TableBody></Table></CardContent>
+      </Card>
+    </div>
   );
 }

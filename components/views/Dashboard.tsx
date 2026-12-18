@@ -7,11 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { Pagination } from "@/components/ui/pagination";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useReceipt } from "../Receipt";
 
 interface TX { t: number; k: "Sale" | "Expense" | "Return" | "Void"; id: string; sid?: string; d: string; w: string; a: number }
 const ICON = { Sale: "Sale", Expense: "Expense", Return: "Return", Void: "Void" };
+const HISTORY_PAGE_SIZE = 10;
 
 export default function Dashboard() {
   const { S, U, save, refresh, rerender, toast } = useApp();
@@ -19,6 +21,7 @@ export default function Dashboard() {
   const [xd, setXd] = useState({ d: "", c: "Supplies", s: "", a: "" });
   const [xe, setXe] = useState<string | null>(null);
   const [TH, setTH] = useState({ k: "all", f: "", t: "" });
+  const [historyPage, setHistoryPage] = useState(1);
   const formRef = useRef<HTMLDivElement>(null);
   const t = today();
 
@@ -43,6 +46,10 @@ export default function Dashboard() {
     ...S.sales.filter((x) => !x.void).map((x): TX => ({ t: x.t, k: "Sale", id: x.id, d: x.pay + " · " + x.lines.reduce((n, l) => n + l.qty, 0) + " item(s)" + (x.cust?.n ? " · " + x.cust.n : ""), w: x.cn, a: x.total })),
     ...E.map((x): TX => ({ t: x.t, k: "Expense", id: x.id, d: x.cat + ": " + x.desc + (x.edited ? " (edited)" : ""), w: x.by, a: -x.amt })),
   ].filter((x) => (TH.k === "all" || x.k === TH.k) && (!TH.f || day(x.t) >= TH.f) && (!TH.t || day(x.t) <= TH.t)).sort((a, b) => b.t - a.t);
+  const historyRows = TXall.slice(0, 100);
+  const historyPageCount = Math.max(1, Math.ceil(historyRows.length / HISTORY_PAGE_SIZE));
+  const currentHistoryPage = Math.min(historyPage, historyPageCount);
+  const visibleHistoryRows = historyRows.slice((currentHistoryPage - 1) * HISTORY_PAGE_SIZE, currentHistoryPage * HISTORY_PAGE_SIZE);
   const inc = TXall.filter((x) => x.a > 0).reduce((n, x) => n + x.a, 0);
   const exo = -TXall.filter((x) => x.a < 0).reduce((n, x) => n + x.a, 0);
 
@@ -194,22 +201,22 @@ export default function Dashboard() {
               <CardTitle>Transaction history</CardTitle>
               <CardDescription>Review sales, expenses, returns, and voids</CardDescription>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setTH({ k: "all", f: "", t: "" })}><RotateCcw aria-hidden="true" />Reset filters</Button>
+            <Button variant="outline" size="sm" onClick={() => { setHistoryPage(1); setTH({ k: "all", f: "", t: "" }); }}><RotateCcw aria-hidden="true" />Reset filters</Button>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <label htmlFor="history-type" className="text-xs font-medium text-muted-foreground">Type</label>
-              <Select id="history-type" value={TH.k} onChange={(e) => setTH({ ...TH, k: e.target.value })}>
+              <Select id="history-type" value={TH.k} onChange={(e) => { setHistoryPage(1); setTH({ ...TH, k: e.target.value }); }}>
                 {[["all", "All transactions"], ["Sale", "Sales"], ["Expense", "Expenses"], ["Return", "Returns"], ["Void", "Voids"]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </Select>
             </div>
             <div className="space-y-1.5">
               <label htmlFor="history-from" className="text-xs font-medium text-muted-foreground">From</label>
-              <Input id="history-from" type="date" value={TH.f} onChange={(e) => setTH({ ...TH, f: e.target.value })} />
+              <Input id="history-from" type="date" value={TH.f} onChange={(e) => { setHistoryPage(1); setTH({ ...TH, f: e.target.value }); }} />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="history-to" className="text-xs font-medium text-muted-foreground">To</label>
-              <Input id="history-to" type="date" value={TH.t} onChange={(e) => setTH({ ...TH, t: e.target.value })} />
+              <Input id="history-to" type="date" value={TH.t} onChange={(e) => { setHistoryPage(1); setTH({ ...TH, t: e.target.value }); }} />
             </div>
           </div>
         </CardHeader>
@@ -235,7 +242,7 @@ export default function Dashboard() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {TXall.slice(0, 100).map((x) => (
+              {visibleHistoryRows.map((x) => (
                 <TableRow key={x.k + x.id}>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(x.t).toLocaleString()}</TableCell>
                   <TableCell><span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${x.k === "Sale" ? "bg-[var(--ok)]/10 text-[var(--ok)]" : x.k === "Expense" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground"}`}>{ICON[x.k]}</span></TableCell>
@@ -251,7 +258,8 @@ export default function Dashboard() {
               {!TXall.length && <TableRow><TableCell colSpan={7} className="h-24 text-center text-muted-foreground">No transactions found for these filters.</TableCell></TableRow>}
             </TableBody>
           </Table>
-          {TXall.length > 100 && <p className="mt-3 text-xs text-muted-foreground">Showing latest 100 of {TXall.length} — narrow the dates to see others.</p>}
+          <Pagination page={currentHistoryPage} pageSize={HISTORY_PAGE_SIZE} total={historyRows.length} onPageChange={setHistoryPage} />
+          {TXall.length > 100 && <p className="mt-3 text-xs text-muted-foreground">The latest 100 of {TXall.length} transactions are available here. Narrow the date range to find older records.</p>}
         </CardContent>
       </Card>
 

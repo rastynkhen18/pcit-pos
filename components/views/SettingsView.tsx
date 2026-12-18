@@ -7,12 +7,16 @@ import { gmCall, maskE } from "@/lib/gmail";
 import type { Company, CustomerDisplayConfig, PaymentMethod } from "@/lib/types";
 import { CoverImg, LetterLogo, LogoImg } from "../Bits";
 import { useReceipt } from "../Receipt";
+import { ArrowDown, ArrowUp, Cable, Eye, EyeOff, Monitor, Plus, Printer, RotateCcw, Save, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 
-const W = { width: "100%" } as const;
 const FITS = ["contain", "cover", "fill"];
 
 function Slider({ label, unit, min, max, value, onChange }: { label: string; unit: string; min: number; max: number; value: number; onChange: (n: number) => void }) {
-  return <div><label>{label}: {value}{unit}</label><input type="range" min={min} max={max} value={value} onChange={(e) => onChange(+e.target.value)} /></div>;
+  return <div className="space-y-1.5"><label className="text-sm font-medium">{label}: {value}{unit}</label><Input type="range" min={min} max={max} value={value} onChange={(e) => onChange(+e.target.value)} className="h-6 cursor-pointer border-0 px-0 shadow-none" /></div>;
 }
 
 function GmailCard() {
@@ -48,18 +52,19 @@ function GmailCard() {
     catch (e) { toast((e as Error).message); }
   };
   return (
-    <div className="card">
-      <h2>📧 Gmail security</h2>
-      <p><small>Lets you recover a forgotten admin username/password by Gmail, and optionally asks for a Gmail code every time an admin logs in. Needs internet and a one-time setup with the file <b>Gmail-Recovery-Script.gs</b> (steps are inside that file).</small></p>
-      <div className="row">
-        <div><label>Your Gmail address</label><input style={W} value={em} placeholder="name@gmail.com" onChange={(e) => setEm(e.target.value)} /></div>
-        <div style={{ flex: 2 }}><label>Web app URL (from Google Apps Script)</label><input style={W} value={url} placeholder="https://script.google.com/macros/s/.../exec" onChange={(e) => setUrl(e.target.value)} /></div>
-        <div><label>Secret key (same as in the script)</label><input type={showKey ? "text" : "password"} style={W} value={key} onChange={(e) => setKey(e.target.value)} /></div>
-      </div>
-      <p><label style={{ display: "flex", gap: 6, alignItems: "center", color: "var(--tx)" }}><input type="checkbox" checked={two} onChange={(e) => setTwo(e.target.checked)} /> Require a Gmail code when an admin logs in (2-step)</label>
-        <small>Turn this on only after the test email arrives. If the internet is down, admins can&apos;t log in unless the device is trusted; cashiers are not affected.</small></p>
-      <p><button className="btn" onClick={() => validate(false)}>Save</button> <button className="btn g" onClick={ping}>Check connection</button> <button className="btn g" onClick={test}>Send test email</button> <button className="btn g sm" type="button" onClick={() => setShowKey(!showKey)}>👁 Show key</button></p>
-    </div>
+    <Card>
+      <CardHeader><CardTitle>Gmail security</CardTitle><CardDescription>Recover forgotten admin credentials and optionally require a Gmail code when an admin logs in.</CardDescription></CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-sm text-muted-foreground">Requires internet and a one-time setup with <b>Gmail-Recovery-Script.gs</b> (instructions are in that file).</p>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="space-y-1.5"><label htmlFor="gmail-address" className="text-sm font-medium">Your Gmail address</label><Input id="gmail-address" type="email" value={em} placeholder="name@gmail.com" onChange={(e) => setEm(e.target.value)} /></div>
+          <div className="space-y-1.5 xl:col-span-1"><label htmlFor="gmail-url" className="text-sm font-medium">Web app URL (from Google Apps Script)</label><Input id="gmail-url" value={url} placeholder="https://script.google.com/macros/s/.../exec" onChange={(e) => setUrl(e.target.value)} /></div>
+          <div className="space-y-1.5"><label htmlFor="gmail-key" className="text-sm font-medium">Secret key (same as in the script)</label><div className="flex gap-2"><Input id="gmail-key" type={showKey ? "text" : "password"} value={key} onChange={(e) => setKey(e.target.value)} /><Button type="button" variant="outline" size="icon" aria-label={`${showKey ? "Hide" : "Show"} secret key`} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}</Button></div></div>
+        </div>
+        <div className="space-y-2"><label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" className="size-4 accent-primary" checked={two} onChange={(e) => setTwo(e.target.checked)} />Require a Gmail code when an admin logs in (2-step)</label><p className="text-sm text-muted-foreground">Turn this on only after the test email arrives. If the internet is down, admins can&apos;t log in unless the device is trusted; cashiers are not affected.</p></div>
+        <div className="flex flex-wrap gap-2"><Button onClick={() => validate(false)}><Save aria-hidden="true" />Save</Button><Button variant="outline" onClick={ping}>Check connection</Button><Button variant="outline" onClick={test}>Send test email</Button></div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -88,25 +93,23 @@ function PaymentMethodsCard() {
     rerender(); toast("Payment methods saved");
   };
   return (
-    <div className="card"><h2>💳 Payment methods</h2>
-      <p>These are the payment options shown when you press Pay. Rename, reorder or remove them, and press <b>+</b> to add another one. Choose what each option asks for at payment. Past sales keep the name they were saved with.</p>
-      {methods.map((method, index) => (
-        <div className="pmr" key={index} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
-          <input style={{ flex: "2 1 140px" }} maxLength={28} value={method.n} onChange={(e) => setMethod(index, { n: e.target.value })} />
-          <select style={{ flex: "3 1 220px" }} value={method.t} onChange={(e) => setMethod(index, { t: e.target.value as PaymentMethod["t"] })}>
-            <option value="cash">Cash: asks cash received, shows change</option>
-            <option value="ref">Reference no. required</option>
-            <option value="refopt">Reference no. optional</option>
-            <option value="credit">Credit: customer name required</option>
-          </select>
-          <button className="btn g sm" onClick={() => move(index, -1)}>↑</button><button className="btn g sm" onClick={() => move(index, 1)}>↓</button>
-          <button className="btn r sm" onClick={() => setMethods((old) => old.filter((_, i) => i !== index))}>✕</button>
-        </div>
-      ))}
-      <p><button className="btn g" style={{ fontSize: 20, fontWeight: 700, padding: "2px 18px" }} onClick={() => setMethods((old) => [...old, { n: "", t: "ref" }])}>+</button>{" "}
-        <button className="btn" onClick={saveMethods}>Save payment methods</button>{" "}
-        <button className="btn g" onClick={() => { S.co.pm = undefined; setMethods(PM_DEFAULT); save().then(rerender); }}>Reset to default list</button></p>
-    </div>
+    <Card>
+      <CardHeader><CardTitle>Payment methods</CardTitle><CardDescription>Rename, reorder, or remove options shown during checkout. Past sales keep their saved payment names.</CardDescription></CardHeader>
+      <CardContent className="space-y-4">
+        {methods.map((method, index) => (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3" key={index}>
+            <Input className="min-w-40 flex-[2_1_140px]" aria-label={`Payment method ${index + 1} name`} maxLength={28} value={method.n} onChange={(e) => setMethod(index, { n: e.target.value })} />
+            <Select className="min-w-56 flex-[3_1_220px]" aria-label={`Payment method ${index + 1} type`} value={method.t} onChange={(e) => setMethod(index, { t: e.target.value as PaymentMethod["t"] })}>
+              <option value="cash">Cash: asks cash received, shows change</option><option value="ref">Reference no. required</option><option value="refopt">Reference no. optional</option><option value="credit">Credit: customer name required</option>
+            </Select>
+            <Button variant="outline" size="icon-sm" aria-label={`Move payment method ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" /></Button>
+            <Button variant="outline" size="icon-sm" aria-label={`Move payment method ${index + 1} down`} disabled={index === methods.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" /></Button>
+            <Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" aria-label={`Remove payment method ${method.n || index + 1}`} onClick={() => setMethods((old) => old.filter((_, i) => i !== index))}><Trash2 aria-hidden="true" /></Button>
+          </div>
+        ))}
+        <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setMethods((old) => [...old, { n: "", t: "ref" }])}><Plus aria-hidden="true" />Add method</Button><Button onClick={saveMethods}><Save aria-hidden="true" />Save payment methods</Button><Button variant="outline" onClick={() => { S.co.pm = undefined; setMethods(PM_DEFAULT); save().then(rerender); }}><RotateCcw aria-hidden="true" />Reset to default list</Button></div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -148,70 +151,56 @@ function CustomerDisplayCard() {
   };
 
   return (
-    <div className="card">
-      <h2>🖥 Customer display &amp; pole display</h2>
-      <p><small>Shows the customer what they are buying (items, quantity, total, change) on a second monitor and on a 2-line pole display. It follows the sale tab currently open on the POS screen. All texts below are editable.</small></p>
-      <h3>Customer monitor (second screen)</h3>
-      <p><label style={{ display: "inline-flex", gap: 6, alignItems: "center", color: "var(--tx)" }}><input type="checkbox" checked={config.mon.on} onChange={(e) => setMon("on", e.target.checked)} /> Enable customer screen</label>{" "}
-        <button className="btn g sm" onClick={openCustomerScreen}>🖥 Open customer screen</button></p>
-      <p><small>Open it, drag the window to the customer monitor, then double-click it (or press ⛶) for full screen. Allow pop-ups for this page if the browser blocks it. Keep that window open beside the POS.</small></p>
-      <div className="row">
-        <div><label>Welcome headline (idle screen)</label><input style={W} value={config.mon.title} onChange={(e) => setMon("title", e.target.value)} /></div>
-        <div style={{ flex: 2 }}><label>Welcome message</label><input style={W} value={config.mon.welcome} onChange={(e) => setMon("welcome", e.target.value)} /></div>
-      </div>
-      <label>Promo / announcement messages (one per line, shown in turns while idle)</label><textarea rows={4} style={W} value={config.mon.promos} onChange={(e) => setMon("promos", e.target.value)} />
-      <div className="row">
-        <div><label>Seconds per promo</label><input type="number" min={2} style={W} value={config.mon.secs} onChange={(e) => setMon("secs", Math.max(2, +e.target.value || 2))} /></div>
-        <div style={{ flex: 2 }}><label>Thank-you message (after payment)</label><input style={W} value={config.mon.thanks} onChange={(e) => setMon("thanks", e.target.value)} /></div>
-        <div><label>Show thank-you for (seconds)</label><input type="number" min={2} style={W} value={config.mon.thx} onChange={(e) => setMon("thx", Math.max(2, +e.target.value || 2))} /></div>
-      </div>
-      <div className="row">
-        <div style={{ flex: 2 }}><label>Footer text (bottom of the customer screen, optional)</label><input style={W} value={config.mon.footer} onChange={(e) => setMon("footer", e.target.value)} /></div>
-        <div><label>Accent color</label><input type="color" style={{ width: "100%", height: 38 }} value={config.mon.accent} onChange={(e) => setMon("accent", e.target.value)} /></div>
-        <div><label>Text size</label><select style={W} value={config.mon.size} onChange={(e) => setMon("size", e.target.value as "n" | "l")}><option value="n">Normal</option><option value="l">Large</option></select></div>
-      </div>
-      <h4>Logo on the customer screen</h4>
-      <div className="row">
-        <div><label>Logo to show</label><select style={W} value={config.mon.lsrc} onChange={(e) => setMon("lsrc", e.target.value as "co" | "custom" | "none")}><option value="co">Company logo (from Company settings)</option><option value="custom">Custom logo (upload below)</option><option value="none">No logo</option></select></div>
-        <div><label>Logo size (top bar)</label><select style={W} value={config.mon.lsz} onChange={(e) => setMon("lsz", e.target.value as "s" | "m" | "l")}><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></div>
-        <div style={{ flex: 2 }}><label>Store name shown (leave blank to use the company name)</label><input style={W} value={config.mon.name} placeholder={S.co.name} onChange={(e) => setMon("name", e.target.value)} /></div>
-      </div>
-      <p><input type="file" accept="image/*" onChange={(e) => { const file = e.target.files?.[0]; if (file) downscale(file, 800, "auto", (data) => { setMon("logoData", data); setMon("lsrc", "custom"); }); }} />{" "}<button className="btn g sm" type="button" onClick={() => { setMon("logoData", ""); setMon("lsrc", "co"); }}>Remove custom logo</button></p>
-      <div className="logoBox">{config.mon.lsrc === "co" ? (S.co.logo ? <LogoImg /> : <small>No company logo set in Company settings</small>) : config.mon.logoData ? <img src={config.mon.logoData} alt="Custom logo" style={{ maxHeight: 80, maxWidth: 260, objectFit: "contain" }} /> : <small>No custom logo uploaded yet</small>}</div>
-      <p><label style={{ display: "inline-flex", gap: 6, alignItems: "center", color: "var(--tx)" }}><input type="checkbox" checked={config.mon.lidle} onChange={(e) => setMon("lidle", e.target.checked)} /> Show logo large on welcome screen</label>{" "}
-        <label style={{ display: "inline-flex", gap: 6, alignItems: "center", color: "var(--tx)" }}><input type="checkbox" checked={config.mon.lname} onChange={(e) => setMon("lname", e.target.checked)} /> Show store name next to logo</label>{" "}
-        <label style={{ display: "inline-flex", gap: 6, alignItems: "center", color: "var(--tx)" }}><input type="checkbox" checked={config.mon.vat} onChange={(e) => setMon("vat", e.target.checked)} /> Show VAT line</label></p>
-
-      <h3>Pole display (2-line)</h3>
-      <p><small>For serial / USB-serial pole displays. Use Chrome or Edge with Web Serial.</small></p>
-      <p><label style={{ display: "inline-flex", gap: 6, alignItems: "center", color: "var(--tx)" }}><input type="checkbox" checked={config.pole.on} onChange={(e) => setPole("on", e.target.checked)} /> Enable pole display</label>{" "}
-        <button className="btn g sm" type="button" onClick={() => toast("Connect a USB pole display using Chrome or Edge Web Serial")}>🔌 Connect</button>{" "}
-        <button className="btn g sm" type="button" onClick={() => toast("Pole display test text is shown in the preview below")}>Test text</button>{" "}
-        <button className="btn g sm" type="button" onClick={() => toast("Pole display disconnected")}>Disconnect</button>{" "}
-        <b style={{ marginLeft: 8 }}>○ Not connected</b></p>
-      <div className="row">
-        <div><label>Protocol</label><select style={W} value={config.pole.proto} onChange={(e) => setPole("proto", e.target.value as "cd5220" | "epson" | "plain")}><option value="cd5220">Logic Controls / CD5220 (ESC Q A, ESC Q B)</option><option value="epson">Epson DM-D style (ESC/POS)</option><option value="plain">Plain text (two lines)</option></select></div>
-        <div><label>Baud rate</label><select style={W} value={config.pole.baud} onChange={(e) => setPole("baud", +e.target.value)}>{[2400, 9600, 19200, 38400, 115200].map((baud) => <option key={baud} value={baud}>{baud}</option>)}</select></div>
-        <div><label>Characters per line</label><select style={W} value={config.pole.w} onChange={(e) => setPole("w", +e.target.value)}>{[16, 20, 40].map((width) => <option key={width} value={width}>{width}</option>)}</select></div>
-        <div><label>Currency symbol</label><input style={W} maxLength={3} value={config.pole.sym} onChange={(e) => setPole("sym", e.target.value)} /></div>
-      </div>
-      <div className="row"><div><label>Idle A – line 1</label><input style={W} value={config.pole.i1a} onChange={(e) => setPole("i1a", e.target.value)} /></div><div><label>Idle A – line 2</label><input style={W} value={config.pole.i2a} onChange={(e) => setPole("i2a", e.target.value)} /></div><div><label>Idle B – line 1</label><input style={W} value={config.pole.i1b} onChange={(e) => setPole("i1b", e.target.value)} /></div><div><label>Idle B – line 2</label><input style={W} value={config.pole.i2b} onChange={(e) => setPole("i2b", e.target.value)} /></div></div>
-      <div className="row"><div><label>Thank-you line 1</label><input style={W} value={config.pole.ty1} onChange={(e) => setPole("ty1", e.target.value)} /></div><div><label>Thank-you line 2</label><input style={W} value={config.pole.ty2} onChange={(e) => setPole("ty2", e.target.value)} /></div></div>
-      <p><label style={{ display: "inline-flex", gap: 6, alignItems: "center", color: "var(--tx)" }}><input type="checkbox" checked={config.pole.rot} onChange={(e) => setPole("rot", e.target.checked)} /> Alternate Idle A and Idle B every 6 seconds</label></p>
-      <h3>Preview of what the pole shows</h3>
-      <div className="vfdw">
-        {[
-          ["Idle A", `${(config.pole.i1a || "").padEnd(config.pole.w)}\n${(config.pole.i2a || "").padEnd(config.pole.w)}`],
-          ["Idle B", `${(config.pole.i1b || "").padEnd(config.pole.w)}\n${(config.pole.i2b || "").padEnd(config.pole.w)}`],
-          ["Item scanned", `USB Mouse Wireless\n2 x P350.00   P700.00`],
-          ["Total", `TOTAL        3 ITEMS\n          P1,250.50`],
-          ["Paying cash", `TOTAL      P1,250.50\nCASH                 `],
-          ["Change", `CASH       P2,000.00\nCHANGE       P749.50`],
-          ["Thank you", `CHANGE       P749.50\n${(config.pole.ty1 || "THANK YOU!").padEnd(config.pole.w)}`],
-        ].map(([label, preview]) => <div key={label}><small>{label}</small><div className="vfd">{preview}</div></div>)}
-      </div>
-      <p><button className="btn" onClick={saveDisplay}>Save display settings</button></p>
-    </div>
+    <Card>
+      <CardHeader><CardTitle>Customer display &amp; pole display</CardTitle><CardDescription>Configure the customer-facing second screen and two-line pole display. Texts are editable and follow the active POS sale.</CardDescription></CardHeader>
+      <CardContent className="space-y-5">
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold">Customer monitor (second screen)</h3><div className="flex flex-wrap gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={config.mon.on} onChange={(e) => setMon("on", e.target.checked)} />Enable customer screen</label><Button variant="outline" size="sm" onClick={openCustomerScreen}><Monitor aria-hidden="true" />Open customer screen</Button></div></div>
+          <p className="text-sm text-muted-foreground">Open it, drag the window to the customer monitor, then double-click it (or press ⛶) for full screen. Allow pop-ups for this page if the browser blocks it.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5"><label htmlFor="display-title" className="text-sm font-medium">Welcome headline (idle screen)</label><Input id="display-title" value={config.mon.title} onChange={(e) => setMon("title", e.target.value)} /></div>
+            <div className="space-y-1.5"><label htmlFor="display-welcome" className="text-sm font-medium">Welcome message</label><Input id="display-welcome" value={config.mon.welcome} onChange={(e) => setMon("welcome", e.target.value)} /></div>
+            <div className="space-y-1.5 sm:col-span-2"><label htmlFor="display-promos" className="text-sm font-medium">Promo / announcement messages (one per line)</label><textarea id="display-promos" rows={4} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={config.mon.promos} onChange={(e) => setMon("promos", e.target.value)} /></div>
+            <div className="space-y-1.5"><label htmlFor="display-seconds" className="text-sm font-medium">Seconds per promo</label><Input id="display-seconds" type="number" min={2} value={config.mon.secs} onChange={(e) => setMon("secs", Math.max(2, +e.target.value || 2))} /></div>
+            <div className="space-y-1.5"><label htmlFor="display-thanks" className="text-sm font-medium">Thank-you message (after payment)</label><Input id="display-thanks" value={config.mon.thanks} onChange={(e) => setMon("thanks", e.target.value)} /></div>
+            <div className="space-y-1.5"><label htmlFor="display-thanks-seconds" className="text-sm font-medium">Show thank-you for (seconds)</label><Input id="display-thanks-seconds" type="number" min={2} value={config.mon.thx} onChange={(e) => setMon("thx", Math.max(2, +e.target.value || 2))} /></div>
+            <div className="space-y-1.5"><label htmlFor="display-footer" className="text-sm font-medium">Footer text (optional)</label><Input id="display-footer" value={config.mon.footer} onChange={(e) => setMon("footer", e.target.value)} /></div>
+            <div className="space-y-1.5"><label htmlFor="display-accent" className="text-sm font-medium">Accent color</label><Input id="display-accent" type="color" className="h-9 p-1" value={config.mon.accent} onChange={(e) => setMon("accent", e.target.value)} /></div>
+            <div className="space-y-1.5"><label htmlFor="display-size" className="text-sm font-medium">Text size</label><Select id="display-size" value={config.mon.size} onChange={(e) => setMon("size", e.target.value as "n" | "l")}><option value="n">Normal</option><option value="l">Large</option></Select></div>
+          </div>
+        </section>
+        <section className="space-y-3">
+          <h3 className="text-base font-semibold">Logo on the customer screen</h3>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="space-y-1.5"><label htmlFor="display-logo-source" className="text-sm font-medium">Logo to show</label><Select id="display-logo-source" value={config.mon.lsrc} onChange={(e) => setMon("lsrc", e.target.value as "co" | "custom" | "none")}><option value="co">Company logo (from Company settings)</option><option value="custom">Custom logo (upload below)</option><option value="none">No logo</option></Select></div>
+            <div className="space-y-1.5"><label htmlFor="display-logo-size" className="text-sm font-medium">Logo size (top bar)</label><Select id="display-logo-size" value={config.mon.lsz} onChange={(e) => setMon("lsz", e.target.value as "s" | "m" | "l")}><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></Select></div>
+            <div className="space-y-1.5"><label htmlFor="display-name" className="text-sm font-medium">Store name (blank uses company name)</label><Input id="display-name" value={config.mon.name} placeholder={S.co.name} onChange={(e) => setMon("name", e.target.value)} /></div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2"><Input aria-label="Custom customer display logo" type="file" accept="image/*" className="h-auto min-h-9 max-w-md file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const file = e.target.files?.[0]; if (file) downscale(file, 800, "auto", (data) => { setMon("logoData", data); setMon("lsrc", "custom"); }); }} /><Button variant="outline" size="sm" onClick={() => { setMon("logoData", ""); setMon("lsrc", "co"); }}>Remove custom logo</Button></div>
+          <div className="flex min-h-24 items-center justify-center rounded-lg border bg-muted/20 p-3">{config.mon.lsrc === "co" ? (S.co.logo ? <LogoImg /> : <small className="text-muted-foreground">No company logo set in Company settings</small>) : config.mon.logoData ? <img src={config.mon.logoData} alt="Custom logo" className="max-h-20 max-w-64 object-contain" /> : <small className="text-muted-foreground">No custom logo uploaded yet</small>}</div>
+          <div className="flex flex-wrap gap-4 text-sm"><label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-primary" checked={config.mon.lidle} onChange={(e) => setMon("lidle", e.target.checked)} />Show logo large on welcome screen</label><label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-primary" checked={config.mon.lname} onChange={(e) => setMon("lname", e.target.checked)} />Show store name next to logo</label><label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-primary" checked={config.mon.vat} onChange={(e) => setMon("vat", e.target.checked)} />Show VAT line</label></div>
+        </section>
+        <section className="space-y-3">
+          <div><h3 className="text-base font-semibold">Pole display (2-line)</h3><p className="text-sm text-muted-foreground">For serial / USB-serial pole displays. Use Chrome or Edge with Web Serial.</p></div>
+          <div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={config.pole.on} onChange={(e) => setPole("on", e.target.checked)} />Enable pole display</label><Button variant="outline" size="sm" onClick={() => toast("Connect a USB pole display using Chrome or Edge Web Serial")}><Cable aria-hidden="true" />Connect</Button><Button variant="outline" size="sm" onClick={() => toast("Pole display test text is shown in the preview below")}>Test text</Button><Button variant="outline" size="sm" onClick={() => toast("Pole display disconnected")}>Disconnect</Button><b className="text-sm text-muted-foreground">○ Not connected</b></div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="space-y-1.5"><label htmlFor="pole-protocol" className="text-sm font-medium">Protocol</label><Select id="pole-protocol" value={config.pole.proto} onChange={(e) => setPole("proto", e.target.value as "cd5220" | "epson" | "plain")}><option value="cd5220">Logic Controls / CD5220</option><option value="epson">Epson DM-D style (ESC/POS)</option><option value="plain">Plain text (two lines)</option></Select></div>
+            <div className="space-y-1.5"><label htmlFor="pole-baud" className="text-sm font-medium">Baud rate</label><Select id="pole-baud" value={config.pole.baud} onChange={(e) => setPole("baud", +e.target.value)}>{[2400, 9600, 19200, 38400, 115200].map((baud) => <option key={baud} value={baud}>{baud}</option>)}</Select></div>
+            <div className="space-y-1.5"><label htmlFor="pole-width" className="text-sm font-medium">Characters per line</label><Select id="pole-width" value={config.pole.w} onChange={(e) => setPole("w", +e.target.value)}>{[16, 20, 40].map((width) => <option key={width} value={width}>{width}</option>)}</Select></div>
+            <div className="space-y-1.5"><label htmlFor="pole-currency" className="text-sm font-medium">Currency symbol</label><Input id="pole-currency" maxLength={3} value={config.pole.sym} onChange={(e) => setPole("sym", e.target.value)} /></div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{([["i1a","Idle A – line 1"],["i2a","Idle A – line 2"],["i1b","Idle B – line 1"],["i2b","Idle B – line 2"],["ty1","Thank-you line 1"],["ty2","Thank-you line 2"]] as const).map(([key, label]) => <div className="space-y-1.5" key={key}><label htmlFor={`pole-${key}`} className="text-sm font-medium">{label}</label><Input id={`pole-${key}`} value={config.pole[key]} onChange={(e) => setPole(key, e.target.value)} /></div>)}</div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={config.pole.rot} onChange={(e) => setPole("rot", e.target.checked)} />Alternate Idle A and Idle B every 6 seconds</label>
+          <h4 className="text-sm font-semibold">Preview of what the pole shows</h4>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[
+            ["Idle A", `${(config.pole.i1a || "").padEnd(config.pole.w)}\n${(config.pole.i2a || "").padEnd(config.pole.w)}`],
+            ["Idle B", `${(config.pole.i1b || "").padEnd(config.pole.w)}\n${(config.pole.i2b || "").padEnd(config.pole.w)}`],
+            ["Item scanned", "USB Mouse Wireless\n2 x P350.00   P700.00"], ["Total", "TOTAL        3 ITEMS\n          P1,250.50"], ["Paying cash", "TOTAL      P1,250.50\nCASH                 "], ["Change", "CASH       P2,000.00\nCHANGE       P749.50"], ["Thank you", `CHANGE       P749.50\n${(config.pole.ty1 || "THANK YOU!").padEnd(config.pole.w)}`],
+          ].map(([label, preview]) => <div className="space-y-1" key={label}><small className="text-muted-foreground">{label}</small><div className="whitespace-pre-wrap rounded-lg border bg-slate-950 p-3 font-mono text-sm text-green-300">{preview}</div></div>)}</div>
+        </section>
+        <Button onClick={saveDisplay}><Save aria-hidden="true" />Save display settings</Button>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -222,9 +211,10 @@ export default function SettingsView() {
   const [menuOpen, setMenuOpen] = useState(false);
   const c = S.co;
   const up = (p: Partial<Company>) => { Object.assign(c, p); rerender(); };
-  const T = (k: keyof Company, label: string) => (
-    <div><label>{label}</label><input style={W} value={String(c[k] ?? "")} onChange={(e) => up({ [k]: e.target.value } as Partial<Company>)} /></div>
-  );
+  const T = (k: keyof Company, label: string) => {
+    const id = `company-${String(k)}`;
+    return <div className="space-y-1.5"><label htmlFor={id} className="text-sm font-medium">{label}</label><Input id={id} value={String(c[k] ?? "")} onChange={(e) => up({ [k]: e.target.value } as Partial<Company>)} /></div>;
+  };
   const saveCo = async () => {
     c.vat = c.vat === "" || c.vat == null ? 12 : Math.max(0, +c.vat);
     c.sa = c.sa === "" || c.sa == null ? 3 : Math.max(0, Math.floor(+c.sa));
@@ -236,60 +226,70 @@ export default function SettingsView() {
     letterSample({ id: "S000000", t: Date.now(), cashier: "x", cn: "Sample", shift: 0, lines: [{ id: 0, name: "Sample item", qty: 2, price: 150, tx: "T", cost: 0, sn: "", w: "" }, { id: 0, name: "Another item", qty: 1, price: 99.5, tx: "T", cost: 0, sn: "", w: "" }], sub: 399.5, disc: 0, dtxt: "", total: 399.5, pay: "Cash", ref: "", paid: 400, change: 0.5 });
   };
 
+  const categories = ["📧 Gmail security", "💳 Payment methods", "🖥 Customer display & pole display", "Company & receipt settings", "Letter size print (8.5×11, Narrow margins, fits 1 page)", "Hardware", "Thermal Printer Logo", "Login cover logo"];
   return (
-    <>
-      <div className="card setnav">
-        <button className="btn" type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
-          ☰ <span>{category}</span>
-        </button>
-        {menuOpen && (
-          <div className="setnav-list">
-            {["📧 Gmail security", "💳 Payment methods", "🖥 Customer display & pole display", "Company & receipt settings", "Letter size print (8.5×11, Narrow margins, fits 1 page)", "Hardware", "Thermal Printer Logo", "Login cover logo"].map((name) =>
-              <button key={name} type="button" className={`btn g ${category === name ? "active" : ""}`} onClick={() => { setCategory(name); setMenuOpen(false); }}>{name}</button>)}
-          </div>
-        )}
-      </div>
+    <div className="space-y-4">
+      <Card>
+        <CardHeader><CardTitle>Settings</CardTitle><CardDescription>Choose an area to configure.</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          <Button variant="outline" type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close settings menu" : "☰ " + category}</Button>
+          {menuOpen && <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{categories.map((name) => <Button key={name} type="button" variant={category === name ? "default" : "outline"} className="justify-start whitespace-normal text-left" onClick={() => { setCategory(name); setMenuOpen(false); }}>{name}</Button>)}</div>}
+        </CardContent>
+      </Card>
 
       {category === "📧 Gmail security" && <GmailCard />}
       {category === "💳 Payment methods" && <PaymentMethodsCard />}
       {category === "🖥 Customer display & pole display" && <CustomerDisplayCard />}
       {category === "Company & receipt settings" && (
-        <div className="card">
-          <h2>Company &amp; receipt settings</h2>
-          <div className="row">{T("name", "Business name")}{T("addr", "Address")}{T("contact", "Contact")}</div>
-          <div className="row">{T("vtin", "VAT REG TIN")}{T("min", "MIN (Machine Identification No.)")}{T("sn", "SN (Serial No.)")}</div>
-          <div className="row">{T("tin", "TIN / BIR Reg. No. (optional)")}{T("foot", "Receipt footer")}</div>
-          <div className="row">
-            <div><label>Receipt paper size (ready to print)</label><select style={W} value={c.paper || "80"} onChange={(e) => up({ paper: e.target.value })}>{[["80", "80mm"], ["58", "58mm"], ["L", "Letter 8.5x11 (narrow, 1 page)"]].map((x) => <option key={x[0]} value={x[0]}>{x[1]}</option>)}</select></div>
-            <div><label>VAT %</label><input type="number" min={0} step="0.01" style={W} value={c.vat === "" ? "" : vr(S)} onChange={(e) => up({ vat: e.target.value === "" ? "" : +e.target.value })} /></div>
-            <div><label>Stock Alert (low stock at or below)</label><input type="number" min={0} step={1} style={W} value={c.sa === "" ? "" : sa(S)} onChange={(e) => up({ sa: e.target.value === "" ? "" : +e.target.value })} /></div>
+        <Card><CardHeader><CardTitle>Company &amp; receipt settings</CardTitle><CardDescription>Business details printed on receipts and stock-alert preferences.</CardDescription></CardHeader><CardContent className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{T("name", "Business name")}{T("addr", "Address")}{T("contact", "Contact")}{T("vtin", "VAT REG TIN")}{T("min", "MIN (Machine Identification No.)")}{T("sn", "SN (Serial No.)")}{T("tin", "TIN / BIR Reg. No. (optional)")}{T("foot", "Receipt footer")}</div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="space-y-1.5"><label htmlFor="receipt-paper" className="text-sm font-medium">Receipt paper size</label><Select id="receipt-paper" value={c.paper || "80"} onChange={(e) => up({ paper: e.target.value })}>{[["80", "80mm"], ["58", "58mm"], ["L", "Letter 8.5x11 (narrow, 1 page)"]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></div>
+            <div className="space-y-1.5"><label htmlFor="receipt-vat" className="text-sm font-medium">VAT %</label><Input id="receipt-vat" type="number" min={0} step="0.01" value={c.vat === "" ? "" : vr(S)} onChange={(e) => up({ vat: e.target.value === "" ? "" : +e.target.value })} /></div>
+            <div className="space-y-1.5"><label htmlFor="receipt-stock-alert" className="text-sm font-medium">Stock alert (low stock at or below)</label><Input id="receipt-stock-alert" type="number" min={0} step={1} value={c.sa === "" ? "" : sa(S)} onChange={(e) => up({ sa: e.target.value === "" ? "" : +e.target.value })} /></div>
           </div>
-          <div><label>Receipt footer text (printed after Signature &amp; Thank you; one line per row)</label><textarea rows={11} style={W} value={c.f2 == null ? DEF2 : c.f2} onChange={(e) => up({ f2: e.target.value })} /></div>
-          <p><label style={{ display: "inline", color: "var(--tx)" }}><input type="checkbox" checked={c.showTin} onChange={(e) => up({ showTin: e.target.checked })} /> Print TIN / BIR Reg. No. on receipts and reports</label></p>
-          <p><button className="btn" onClick={saveCo}>Save settings</button></p>
-        </div>
+          <div className="space-y-1.5"><label htmlFor="receipt-footer" className="text-sm font-medium">Receipt footer text (after Signature &amp; Thank you; one line per row)</label><textarea id="receipt-footer" rows={8} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={c.f2 == null ? DEF2 : c.f2} onChange={(e) => up({ f2: e.target.value })} /></div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={c.showTin} onChange={(e) => up({ showTin: e.target.checked })} />Print TIN / BIR Reg. No. on receipts and reports</label>
+          <Button onClick={saveCo}><Save aria-hidden="true" />Save settings</Button>
+        </CardContent></Card>
       )}
       {category === "Letter size print (8.5×11, Narrow margins, fits 1 page)" && (
-        <div className="card">
-          <h2>Letter size print</h2>
-          <p><small>Own logo and footer text for Letter printing. Set paper size above to Letter to use it automatically, or press Letter size on any receipt.</small></p>
-          <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 600, "png", (d) => { c.llogo = d; save(); rerender(); }); }} />{" "}{c.llogo && <button className="btn g sm" onClick={() => { c.llogo = ""; save(); rerender(); }}>Remove letter logo</button>}
-          <div className="row"><Slider label="Width" unit="px" min={40} max={500} value={c.lw || 160} onChange={(n) => up({ lw: n })} /><Slider label="Height" unit="px" min={20} max={250} value={c.lhh || 70} onChange={(n) => up({ lhh: n })} /><div><label>Fit</label><select value={c.lf || "contain"} onChange={(e) => up({ lf: e.target.value })}>{FITS.map((x) => <option key={x}>{x}</option>)}</select></div></div>
-          <div className="row"><Slider label="Zoom" unit="%" min={100} max={400} value={c.lz || 100} onChange={(n) => up({ lz: n })} /><Slider label="Crop left/right" unit="%" min={0} max={100} value={c.lx ?? 50} onChange={(n) => up({ lx: n })} /><Slider label="Crop up/down" unit="%" min={0} max={100} value={c.ly ?? 50} onChange={(n) => up({ ly: n })} /></div>
-          <p>Preview:</p><div className="logoBox">{c.llogo ? <LetterLogo /> : <small>No letter logo yet</small>}</div>
-          <label>Letter print footer text (separate from receipt footer; one line per row)</label><textarea rows={4} style={W} value={c.lfoot == null ? LF : c.lfoot} onChange={(e) => up({ lfoot: e.target.value })} />
-          <p><button className="btn g sm" onClick={letterTest}>Preview Letter print</button></p>
-        </div>
+        <Card><CardHeader><CardTitle>Letter size print</CardTitle><CardDescription>Customize the logo and footer for letter-sized receipts. Set paper size to Letter to use this automatically.</CardDescription></CardHeader><CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2"><Input aria-label="Letter receipt logo" type="file" accept="image/*" className="h-auto min-h-9 max-w-md file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 600, "png", (d) => { c.llogo = d; save(); rerender(); }); }} />{c.llogo && <Button variant="outline" size="sm" onClick={() => { c.llogo = ""; save(); rerender(); }}>Remove letter logo</Button>}</div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><Slider label="Width" unit="px" min={40} max={500} value={c.lw || 160} onChange={(n) => up({ lw: n })} /><Slider label="Height" unit="px" min={20} max={250} value={c.lhh || 70} onChange={(n) => up({ lhh: n })} /><div className="space-y-1.5"><label htmlFor="letter-fit" className="text-sm font-medium">Fit</label><Select id="letter-fit" value={c.lf || "contain"} onChange={(e) => up({ lf: e.target.value })}>{FITS.map((x) => <option key={x}>{x}</option>)}</Select></div></div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><Slider label="Zoom" unit="%" min={100} max={400} value={c.lz || 100} onChange={(n) => up({ lz: n })} /><Slider label="Crop left/right" unit="%" min={0} max={100} value={c.lx ?? 50} onChange={(n) => up({ lx: n })} /><Slider label="Crop up/down" unit="%" min={0} max={100} value={c.ly ?? 50} onChange={(n) => up({ ly: n })} /></div>
+          <div className="flex min-h-24 items-center justify-center rounded-lg border bg-muted/20 p-3">{c.llogo ? <LetterLogo /> : <small className="text-muted-foreground">No letter logo yet</small>}</div>
+          <div className="space-y-1.5"><label htmlFor="letter-footer" className="text-sm font-medium">Letter print footer text (separate from receipt footer; one line per row)</label><textarea id="letter-footer" rows={4} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={c.lfoot == null ? LF : c.lfoot} onChange={(e) => up({ lfoot: e.target.value })} /></div>
+          <Button variant="outline" onClick={letterTest}><Printer aria-hidden="true" />Preview Letter print</Button>
+        </CardContent></Card>
       )}
       {category === "Hardware" && (
-        <div className="card"><h2>Hardware</h2><p><small>Barcode scanner (keyboard type): scan into the POS box or the Add item barcode box. Printer: pick paper size, then Print. Cash drawer opens through the printer driver or a USB/serial printer.</small></p><label style={{ display: "inline", color: "var(--tx)" }}><input type="checkbox" checked={c.drw} onChange={(e) => up({ drw: e.target.checked })} /> Open cash drawer on Cash sales</label>{" "}<button className="btn g sm" onClick={() => drwConnect(toast)}>Connect drawer/printer</button>{" "}<button className="btn g sm" onClick={() => drwOpen(toast)}>Test open drawer</button><p><button className="btn" onClick={saveCo}>Save settings</button></p></div>
+        <Card><CardHeader><CardTitle>Hardware</CardTitle><CardDescription>Connect supported printers, barcode scanners, and cash drawers.</CardDescription></CardHeader><CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">Barcode scanner (keyboard type): scan into the POS box or the Add item barcode box. Printer: pick paper size, then Print. Cash drawer opens through the printer driver or a USB/serial printer.</p>
+          <div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={c.drw} onChange={(e) => up({ drw: e.target.checked })} />Open cash drawer on Cash sales</label><Button variant="outline" onClick={() => drwConnect(toast)}><Cable aria-hidden="true" />Connect drawer/printer</Button><Button variant="outline" onClick={() => drwOpen(toast)}>Test open drawer</Button></div>
+          <Button onClick={saveCo}><Save aria-hidden="true" />Save settings</Button>
+        </CardContent></Card>
       )}
       {category === "Thermal Printer Logo" && (
-        <div className="card"><h2>Thermal printer logo</h2><input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 400, "png", (d) => { c.logo = d; save(); rerender(); }); }} />{" "}{c.logo && <button className="btn g sm" onClick={() => { c.logo = ""; save(); rerender(); }}>Remove logo</button>}<div className="row"><div><label>Fit</label><select value={c.fit} onChange={(e) => up({ fit: e.target.value })}>{FITS.map((x) => <option key={x}>{x}</option>)}</select></div><Slider label="Logo height on receipt" unit="px" min={30} max={140} value={c.lh} onChange={(n) => up({ lh: n })} /></div><p>Preview:</p><div className="logoBox" style={{ width: 300 }}>{c.logo ? <LogoImg /> : <small>No logo yet</small>}</div><p><button className="btn" onClick={saveCo}>Save settings</button></p></div>
+        <Card><CardHeader><CardTitle>Thermal printer logo</CardTitle><CardDescription>Configure the logo printed on thermal receipts.</CardDescription></CardHeader><CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2"><Input aria-label="Thermal receipt logo" type="file" accept="image/*" className="h-auto min-h-9 max-w-md file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 400, "png", (d) => { c.logo = d; save(); rerender(); }); }} />{c.logo && <Button variant="outline" size="sm" onClick={() => { c.logo = ""; save(); rerender(); }}>Remove logo</Button>}</div>
+          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><label htmlFor="thermal-fit" className="text-sm font-medium">Fit</label><Select id="thermal-fit" value={c.fit} onChange={(e) => up({ fit: e.target.value })}>{FITS.map((x) => <option key={x}>{x}</option>)}</Select></div><Slider label="Logo height on receipt" unit="px" min={30} max={140} value={c.lh} onChange={(n) => up({ lh: n })} /></div>
+          <div className="flex min-h-24 w-full max-w-[300px] items-center justify-center rounded-lg border bg-muted/20 p-3">{c.logo ? <LogoImg /> : <small className="text-muted-foreground">No logo yet</small>}</div>
+          <Button onClick={saveCo}><Save aria-hidden="true" />Save settings</Button>
+        </CardContent></Card>
       )}
       {category === "Login cover logo" && (
-        <div className="card"><h2>Login cover logo</h2><p><small>Upload a cover image and use the sliders to resize and crop.</small></p><input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 1920, "auto", (d) => { c.cover = d; save(); rerender(); }); }} />{" "}{c.cover && <button className="btn g sm" onClick={() => { c.cover = ""; save(); rerender(); }}>Remove cover logo</button>}<div className="row"><Slider label="Width" unit="px" min={100} max={1920} value={c.cw || 260} onChange={(n) => up({ cw: n })} /><Slider label="Height" unit="px" min={100} max={1080} value={c.ch || 260} onChange={(n) => up({ ch: n })} /></div><div className="row"><div><label>Fit</label><select value={c.cf || "contain"} onChange={(e) => up({ cf: e.target.value })}>{FITS.map((x) => <option key={x}>{x}</option>)}</select></div><Slider label="Zoom" unit="%" min={100} max={400} value={c.cz || 100} onChange={(n) => up({ cz: n })} /></div><div className="row"><Slider label="Crop left/right" unit="%" min={0} max={100} value={c.cx ?? 50} onChange={(n) => up({ cx: n })} /><Slider label="Crop up/down" unit="%" min={0} max={100} value={c.cy ?? 50} onChange={(n) => up({ cy: n })} /></div><p><label style={{ display: "inline", color: "var(--tx)" }}><input type="checkbox" checked={c.ct !== false} onChange={(e) => up({ ct: e.target.checked })} /> Show business name under the cover</label></p><p><button className="btn g sm" onClick={() => { up({ cw: 1920, ch: 1080 }); save(); }}>Full HD 1920×1080</button>{" "}<button className="btn g sm" onClick={() => { up({ cz: 100, cx: 50, cy: 50 }); save(); }}>Reset crop</button></p><p>Preview:</p><div className="logoBox" style={{ maxWidth: "100%", overflow: "auto" }}>{c.cover ? <CoverImg /> : <small>No cover logo yet</small>}</div><p><button className="btn" onClick={saveCo}>Save settings</button></p></div>
+        <Card><CardHeader><CardTitle>Login cover logo</CardTitle><CardDescription>Upload a cover image and use the sliders to resize and crop it.</CardDescription></CardHeader><CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2"><Input aria-label="Login cover image" type="file" accept="image/*" className="h-auto min-h-9 max-w-md file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 1920, "auto", (d) => { c.cover = d; save(); rerender(); }); }} />{c.cover && <Button variant="outline" size="sm" onClick={() => { c.cover = ""; save(); rerender(); }}>Remove cover logo</Button>}</div>
+          <div className="grid gap-3 sm:grid-cols-2"><Slider label="Width" unit="px" min={100} max={1920} value={c.cw || 260} onChange={(n) => up({ cw: n })} /><Slider label="Height" unit="px" min={100} max={1080} value={c.ch || 260} onChange={(n) => up({ ch: n })} /></div>
+          <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><label htmlFor="cover-fit" className="text-sm font-medium">Fit</label><Select id="cover-fit" value={c.cf || "contain"} onChange={(e) => up({ cf: e.target.value })}>{FITS.map((x) => <option key={x}>{x}</option>)}</Select></div><Slider label="Zoom" unit="%" min={100} max={400} value={c.cz || 100} onChange={(n) => up({ cz: n })} /></div>
+          <div className="grid gap-3 sm:grid-cols-2"><Slider label="Crop left/right" unit="%" min={0} max={100} value={c.cx ?? 50} onChange={(n) => up({ cx: n })} /><Slider label="Crop up/down" unit="%" min={0} max={100} value={c.cy ?? 50} onChange={(n) => up({ cy: n })} /></div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={c.ct !== false} onChange={(e) => up({ ct: e.target.checked })} />Show business name under the cover</label>
+          <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => { up({ cw: 1920, ch: 1080 }); save(); }}>Full HD 1920×1080</Button><Button variant="outline" size="sm" onClick={() => { up({ cz: 100, cx: 50, cy: 50 }); save(); }}>Reset crop</Button></div>
+          <div className="flex min-h-28 max-w-full items-center justify-center overflow-auto rounded-lg border bg-muted/20 p-3">{c.cover ? <CoverImg /> : <small className="text-muted-foreground">No cover logo yet</small>}</div>
+          <Button onClick={saveCo}><Save aria-hidden="true" />Save settings</Button>
+        </CardContent></Card>
       )}
-    </>
+    </div>
   );
 }

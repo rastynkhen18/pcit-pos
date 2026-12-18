@@ -5,6 +5,9 @@ import { KEY, RECOVERY_KEY } from "@/lib/utils";
 import { gmCall, gmOn, maskE } from "@/lib/gmail";
 import { PwField } from "./Bits";
 import type { User } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 
 /** After a correct username/password or badge scan. Admins may need a Gmail code. */
 export function useGate() {
@@ -34,12 +37,12 @@ function VerifyModal({ u }: { u: User }) {
     login(u);
   };
   return (
-    <div className="np" style={{ minWidth: "min(360px,86vw)" }}>
-      <h2>🔐 Gmail verification</h2>
-      <p>Enter the 6-digit code sent to <b>{maskE(S.gm?.email)}</b>.</p>
-      <input autoFocus value={c} onChange={(e) => setC(e.target.value)} inputMode="numeric" maxLength={6} autoComplete="one-time-code" style={{ width: "100%", fontSize: 22, letterSpacing: 6, textAlign: "center" }} />
-      <p><label style={{ display: "flex", gap: 6, color: "var(--tx)", alignItems: "center" }}><input type="checkbox" checked={td} onChange={(e) => setTd(e.target.checked)} /> Trust this device for 30 days</label></p>
-      <p><button className="btn g" onClick={closeM}>Cancel</button> <button className="btn ok" onClick={check}>Verify</button></p>
+    <div className="np w-[min(400px,86vw)] space-y-3">
+      <h2 className="text-lg font-semibold">Gmail verification</h2>
+      <p className="text-sm">Enter the 6-digit code sent to <b>{maskE(S.gm?.email)}</b>.</p>
+      <Input aria-label="Gmail verification code" autoFocus value={c} onChange={(e) => setC(e.target.value)} inputMode="numeric" maxLength={6} autoComplete="one-time-code" className="h-12 text-center text-2xl tracking-[0.3em]" />
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={td} onChange={(e) => setTd(e.target.checked)} />Trust this device for 30 days</label>
+      <div className="flex justify-end gap-2"><Button variant="outline" onClick={closeM}>Cancel</Button><Button onClick={check}>Verify</Button></div>
     </div>
   );
 }
@@ -62,12 +65,12 @@ function KeyReset({ close, toast, S, save }: { close: () => void; toast: (t: str
     close(); toast('Password reset. Log in as "' + a.u + '"');
   };
   return (
-    <div className="np" style={{ minWidth: "min(360px,86vw)" }}>
-      <h2>Reset admin password</h2>
-      <p><small>Tip: set up Gmail recovery in Settings &gt; Gmail security to recover by email.</small></p>
-      <label>Recovery key</label><PwField value={k} onChange={setK} />
-      <label>New admin password</label><PwField value={p} onChange={setP} />
-      <p><button className="btn g" onClick={close}>Cancel</button> <button className="btn ok" onClick={go}>Reset password</button></p>
+    <div className="np w-[min(400px,86vw)] space-y-3">
+      <h2 className="text-lg font-semibold">Reset admin password</h2>
+      <p className="text-sm text-muted-foreground">Tip: set up Gmail recovery in Settings &gt; Gmail security to recover by email.</p>
+      <div className="space-y-1.5"><label className="text-sm font-medium">Recovery key</label><PwField value={k} onChange={setK} /></div>
+      <div className="space-y-1.5"><label className="text-sm font-medium">New admin password</label><PwField value={p} onChange={setP} /></div>
+      <div className="flex justify-end gap-2"><Button variant="outline" onClick={close}>Cancel</Button><Button onClick={go}>Reset password</Button></div>
     </div>
   );
 }
@@ -82,10 +85,10 @@ function GmRecover() {
     modal(<GmCode />);
   };
   return (
-    <div className="np" style={{ minWidth: "min(360px,86vw)" }}>
-      <h2>Recover with Gmail</h2>
-      <p>Forgot your admin username or password? A 6-digit code and your admin username(s) will be emailed to <b>{maskE(S.gm?.email)}</b>.</p>
-      <p><button className="btn g" onClick={closeM}>Cancel</button> <button className="btn ok" onClick={send}>Send code</button></p>
+    <div className="np w-[min(400px,86vw)] space-y-3">
+      <h2 className="text-lg font-semibold">Recover with Gmail</h2>
+      <p className="text-sm">Forgot your admin username or password? A 6-digit code and your admin username(s) will be emailed to <b>{maskE(S.gm?.email)}</b>.</p>
+      <div className="flex justify-end gap-2"><Button variant="outline" onClick={closeM}>Cancel</Button><Button onClick={send}>Send code</Button></div>
     </div>
   );
 }
@@ -98,11 +101,11 @@ function GmCode() {
     modal(<GmNewPw />);
   };
   return (
-    <div className="np" style={{ minWidth: "min(360px,86vw)" }}>
-      <h2>Enter the code</h2>
-      <p>Check <b>{maskE(S.gm?.email)}</b> for the 6-digit code. The email also shows your admin username.</p>
-      <input autoFocus value={c} onChange={(e) => setC(e.target.value)} inputMode="numeric" maxLength={6} style={{ width: "100%", fontSize: 22, letterSpacing: 6, textAlign: "center" }} />
-      <p><button className="btn g" onClick={closeM}>Cancel</button> <button className="btn ok" onClick={check}>Verify</button></p>
+    <div className="np w-[min(400px,86vw)] space-y-3">
+      <h2 className="text-lg font-semibold">Enter the code</h2>
+      <p className="text-sm">Check <b>{maskE(S.gm?.email)}</b> for the 6-digit code. The email also shows your admin username.</p>
+      <Input aria-label="Gmail recovery code" autoFocus value={c} onChange={(e) => setC(e.target.value)} inputMode="numeric" maxLength={6} className="h-12 text-center text-2xl tracking-[0.3em]" />
+      <div className="flex justify-end gap-2"><Button variant="outline" onClick={closeM}>Cancel</Button><Button onClick={check}>Verify</Button></div>
     </div>
   );
 }
@@ -119,14 +122,14 @@ function GmNewPw() {
     closeM(); toast('Password updated. Log in as "' + u.u + '"');
   };
   return (
-    <div className="np" style={{ minWidth: "min(360px,86vw)" }}>
-      <h2>Set a new password</h2>
-      <label>Admin account</label>
-      <select value={un} onChange={(e) => setUn(e.target.value)} style={{ width: "100%" }}>
+    <div className="np w-[min(400px,86vw)] space-y-3">
+      <h2 className="text-lg font-semibold">Set a new password</h2>
+      <div className="space-y-1.5"><label htmlFor="recovery-admin" className="text-sm font-medium">Admin account</label>
+      <Select id="recovery-admin" value={un} onChange={(e) => setUn(e.target.value)}>
         {ad.length ? ad.map((u) => <option key={u.u} value={u.u}>{u.u} ({u.n})</option>) : <option value="admin">admin (new)</option>}
-      </select>
-      <label>New password</label><PwField value={p} onChange={setP} auto="new-password" />
-      <p><button className="btn g" onClick={closeM}>Cancel</button> <button className="btn ok" onClick={set}>Save password</button></p>
+      </Select></div>
+      <div className="space-y-1.5"><label className="text-sm font-medium">New password</label><PwField value={p} onChange={setP} auto="new-password" /></div>
+      <div className="flex justify-end gap-2"><Button variant="outline" onClick={closeM}>Cancel</Button><Button onClick={set}>Save password</Button></div>
     </div>
   );
 }
