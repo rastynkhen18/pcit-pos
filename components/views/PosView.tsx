@@ -17,6 +17,7 @@ import {
   Percent,
   Plus,
   Printer,
+  Search,
   ShoppingCart,
   Trash2,
   UserRound,
@@ -131,7 +132,9 @@ function BrowseModal({ initialQuery = "" }: { initialQuery?: string }) {
   const { S, cart, setCart, toast } = useApp();
   const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState("");
-  const cats = ["", ...new Set(S.items.map((item) => item.cat).filter(Boolean))];
+  const categories = [...new Set(S.items.map((item) => item.cat).filter(Boolean))];
+  const otherCategories = categories.filter((cat) => /^others?$/i.test(cat.trim()));
+  const cats = ["", ...categories.filter((cat) => !/^others?$/i.test(cat.trim())), ...otherCategories];
   const filtered = S.items.filter((item) => (!category || item.cat === category) && (!query || item.name.toLowerCase().includes(query.toLowerCase()) || item.code.includes(query)));
   const add = (id: number) => {
     const item = S.items.find((x) => x.id === id);
@@ -141,11 +144,26 @@ function BrowseModal({ initialQuery = "" }: { initialQuery?: string }) {
     setCart(line ? cart.map((x) => x.id === id ? { ...x, qty: x.qty + 1 } : x) : [...cart, { id, name: item.name, price: item.price, op: item.price, cost: item.cost || 0, qty: 1, tx: item.tx || "T", sn: item.sn || "", w: item.w || "" }]);
   };
   return (
-    <div className="browse-items-modal flex min-w-0 flex-col gap-2 text-foreground">
-      <h2 className="m-0">Items</h2>
-      <Input style={{ width: "100%", margin: "8px 0" }} placeholder="Search name or barcode…" value={query} onChange={(e) => setQuery(e.target.value)} />
-      <div className="mb-2 flex flex-wrap gap-1.5">{cats.map((cat) => <Button key={cat} size="sm" variant={category === cat ? "default" : "outline"} className="max-w-full whitespace-normal text-left" onClick={() => setCategory(cat)}>{cat || "All"}</Button>)}</div>
-      <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(150px,100%),1fr))] gap-2 overflow-x-hidden overflow-y-auto" style={{ maxHeight: "56vh" }}>{filtered.map((item) => <Button key={item.id} variant="outline" className="h-auto min-h-20 w-full min-w-0 flex-col items-start whitespace-normal rounded-xl p-3 text-left" onClick={() => add(item.id)}><b className="block">{item.name}</b><span className="font-semibold text-primary">{m2(item.price)}</span><small className="text-muted-foreground">Stock: {item.stock}</small></Button>)}</div>
+    <div className="browse-items-modal flex min-h-0 min-w-0 flex-col gap-4 text-foreground">
+      <div className="flex shrink-0 flex-col gap-4">
+        <div className="pr-8">
+          <h2 className="m-0 text-lg font-semibold">Items</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Search the catalog or choose a category.</p>
+        </div>
+        <div className="relative">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input aria-label="Search items by name or barcode" className="h-11 !pl-10" placeholder="Search name or barcode…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        <div className="flex flex-wrap gap-2">{cats.map((cat) => <Button key={cat} size="sm" variant={category === cat ? "default" : "outline"} className="max-w-full whitespace-normal text-left" onClick={() => setCategory(cat)}>{cat || "All"}</Button>)}</div>
+      </div>
+      <div className="grid min-h-0 min-w-0 grid-cols-1 gap-3 overflow-x-hidden overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3" style={{ maxHeight: "56vh" }}>
+        {filtered.map((item) => <Button key={item.id} variant="outline" aria-label={`Add ${item.name} to cart`} className="h-auto min-h-28 w-full min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl p-3 text-left whitespace-normal" onClick={() => add(item.id)}>
+          <span className="line-clamp-3 w-full min-w-0 break-words text-sm leading-5 font-semibold [overflow-wrap:anywhere]">{item.name}</span>
+          <span className="w-full min-w-0 font-semibold text-primary">{m2(item.price)}</span>
+          <span className="w-full min-w-0 text-xs text-muted-foreground">Stock: {item.stock}</span>
+        </Button>)}
+        {!filtered.length && <p className="col-span-full rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">No items match your search.</p>}
+      </div>
     </div>
   );
 }
