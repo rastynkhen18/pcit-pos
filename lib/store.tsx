@@ -1,12 +1,13 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Cust, Line, Store, User } from "./types";
-import { defStore, genUserCode } from "./utils";
+import { defStore, genUserCode, KEY } from "./utils";
 import { loadStoreFromSupabase, persistStore } from "./supabase/repository";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export const emptyCust = (): Cust => ({ n: "", a: "", c: "", t: "", b: "" });
+const SESSION_USER_KEY = `${KEY}_session_user`;
 const ensureBadgeCodes = (store: Store) => {
   let updated = false;
   store.users.forEach((user) => {
@@ -19,7 +20,7 @@ const ensureBadgeCodes = (store: Store) => {
 
 export interface Disc { t: "p" | "m"; v: number }
 export interface AppCtx {
-  S: Store; U: User | null; V: string; setV: (v: string) => void;
+  S: Store; U: User | null; V: string; setV: (v: string) => void; loading: boolean; hasSession: boolean; sessionKnown: boolean;
   rerender: () => void; save: () => Promise<boolean>; refresh: () => Promise<Store | null>; toast: (t: string) => void;
   modal: (n: ReactNode) => void; closeM: () => void;
   shift: () => Store["shifts"][number] | undefined; admin: () => boolean;
@@ -38,6 +39,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const ref = useRef<Store | null>(null);
   const [, tick] = useReducer((x: number) => x + 1, 0);
   const [storeState, setStoreState] = useState<Store>(() => defStore());
+  const [loading, setLoading] = useState(true);
+  const [hasSession, setHasSession] = useState(false);
+  const [sessionKnown, setSessionKnown] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [U, setU] = useState<User | null>(null);
   const [V, setV] = useState("pos");
@@ -71,19 +75,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [toast]);
   useEffect(() => {
     let active = true;
+    let savedUsername: string | null = null;
+    let sessionReadError = false;
+    try {
+      savedUsername = sessionStorage.getItem(SESSION_USER_KEY);
+    } catch (error) {
+      console.error("Unable to restore the login session.", error);
+      sessionReadError = true;
+    }
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setHasSession(Boolean(savedUsername));
+      setSessionKnown(true);
+      if (sessionReadError) toast("Unable to restore your login session.");
+    });
     loadStoreFromSupabase().then(async (loaded) => {
       if (!active) return;
       if (ensureBadgeCodes(loaded)) await persistStore(loaded);
       if (!active) return;
       ref.current = loaded;
       setStoreState(loaded);
+      setLoading(false);
+      const sessionUser = savedUsername ? loaded.users.find((user) => user.u === savedUsername) || null : null;
+      if (savedUsername && !sessionUser) {
+        try {
+          sessionStorage.removeItem(SESSION_USER_KEY);
+        } catch (error) {
+          console.error("Unable to clear an invalid login session.", error);
+        }
+      }
+      setHasSession(Boolean(sessionUser));
+      setSessionKnown(true);
+      setU(sessionUser);
+      setV(sessionUser?.r === "admin" ? "dash" : "pos");
       setLoadError("");
     }).catch((error: unknown) => {
       if (!active) return;
+      setLoading(false);
       setLoadError(error instanceof Error ? error.message : "Unable to load POS data from Supabase.");
     });
     return () => { active = false; };
-  }, [retryCount]);
+  }, [retryCount, toast]);
   useEffect(() => {
     document.body.style.overflow = mod ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
@@ -112,11 +144,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const S = storeState;
   const admin = () => !!U && U.r === "admin";
   const v: AppCtx = {
-    S, U, V, setV, rerender, save, toast, modal: setMod, closeM: () => setMod(null),
+    S, U, V, setV, loading, hasSession, sessionKnown, rerender, save, toast, modal: setMod, closeM: () => setMod(null),
     refresh,
     shift: () => (U ? S.shifts.find((s) => s.cashier === U.u && !s.end) : undefined),
     admin,
-    login: (u) => { setMod(null); setU(u); if (u) setV(u.r === "admin" ? "dash" : "pos"); else { setCart([]); } },
+    login: (u) => {
+      setMod(null);
+      try {
+        if (u) sessionStorage.setItem(SESSION_USER_KEY, u.u);
+        else sessionStorage.removeItem(SESSION_USER_KEY);
+      } catch (error) {
+        console.error("Unable to persist the login session.", error);
+        toast("Login could not be saved for page refresh.");
+      }
+      setHasSession(Boolean(u));
+      setU(u);
+      if (u) {
+        setV(u.r === "admin" ? "dash" : "pos");
+        setLoading(true);
+        void refresh().finally(() => setLoading(false));
+      } else {
+        setCart([]);
+        setLoading(false);
+      }
+    },
     replaceStore: async (s) => {
       try {
         await persistStore(s);
