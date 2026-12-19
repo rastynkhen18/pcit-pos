@@ -38,7 +38,7 @@ export function VoidModal({ id }: { id: string }) {
       snap(updated);
       adoptStore(updated);
       if (!(await save())) { closeM(); return; }
-      closeM(); toast("Sale voided");
+      closeM(); toast("Sale voided", "success");
     } catch (error) {
       toast(error instanceof Error ? error.message : "Unable to void the sale.");
     }
@@ -85,7 +85,7 @@ export function ReturnModal({ id }: { id: string }) {
       adoptStore(updated);
       if (!(await save())) { closeM(); return; }
       const recorded = updated.sales.find((sale) => sale.id === id)?.rets?.find((ret) => ret.id === returnNumber);
-      closeM(); toast("Return recorded: " + m2(recorded?.amt ?? amt));
+      closeM(); toast("Return recorded: " + m2(recorded?.amt ?? amt), "success");
     } catch (error) {
       toast(error instanceof Error ? error.message : "Unable to record the return.");
     }

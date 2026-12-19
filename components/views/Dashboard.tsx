@@ -16,7 +16,7 @@ const ICON = { Sale: "Sale", Expense: "Expense", Return: "Return", Void: "Void" 
 const HISTORY_PAGE_SIZE = 10;
 
 export default function Dashboard() {
-  const { S, U, save, refresh, rerender, toast } = useApp();
+  const { S, U, save, refresh, rerender, toast, confirm } = useApp();
   const { receipt } = useReceipt();
   const [xd, setXd] = useState({ d: "", c: "Supplies", s: "", a: "" });
   const [xe, setXe] = useState<string | null>(null);
@@ -76,11 +76,11 @@ export default function Dashboard() {
     setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
   };
   const delExp = async (id: string) => {
-    if (!confirm("Delete this expense?")) return;
+    if (!(await confirm("Delete this expense?"))) return;
     if (xe === id) reset();
     S.exp = S.exp.filter((x) => x.id !== id);
     if (!(await save())) { await refresh(); return; }
-    rerender();
+    rerender(); toast("Expense deleted");
   };
 
   return (

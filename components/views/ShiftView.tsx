@@ -27,7 +27,7 @@ export default function ShiftView() {
     S.shifts.push({ id: Math.max(0, ...S.shifts.map((current) => current.id)) + 1, cashier: U!.u, cn: U!.n, start: Date.now(), oc: v });
     snap(S);
     if (!(await save())) { await refresh(); return; }
-    rerender();
+    rerender(); toast("Shift started");
   };
   const end = async () => {
     if (!s) return; const v = +cc; if (isNaN(v) || cc === "") return toast("Enter counted cash");

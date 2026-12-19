@@ -28,7 +28,7 @@ function BadgeModal({ idx }: { idx: number }) {
 }
 
 function UserRow({ u, i }: { u: User; i: number }) {
-  const { S, U, setV, save, refresh, rerender, toast, modal } = useApp();
+  const { S, U, setV, save, refresh, rerender, toast, modal, confirm } = useApp();
   const [n, setN] = useState(u.n), [un, setUn] = useState(u.u), [r, setR] = useState<Role>(u.r);
   const [np, setNp] = useState(""), [showNp, setShowNp] = useState(false), [showCur, setShowCur] = useState(false);
   const saveUser = async () => {
@@ -50,7 +50,7 @@ function UserRow({ u, i }: { u: User; i: number }) {
     rerender(); toast("User deleted");
   };
   const regen = async () => {
-    if (!confirm("Make a new barcode for " + u.n + "? The old badge will stop working.")) return;
+    if (!(await confirm("Make a new barcode for " + u.n + "? The old badge will stop working."))) return;
     u.bc = genUserCode(S.users);
     if (!(await save())) { await refresh(); return; }
     rerender(); toast("New barcode created");
@@ -81,7 +81,7 @@ export default function UsersView() {
     if (S.users.some((x) => x.u === u)) return toast("Username exists");
     S.users.push({ u, p, n, r: f.r, bc: genUserCode(S.users) });
     if (!(await save())) { await refresh(); return; }
-    setF({ n: "", u: "", p: "", r: "cashier" }); rerender();
+    setF({ n: "", u: "", p: "", r: "cashier" }); rerender(); toast("User added");
   };
   return (
     <div className="space-y-4">

@@ -92,6 +92,12 @@ function PaymentMethodsCard() {
     if (!(await save())) return;
     rerender(); toast("Payment methods saved");
   };
+  const resetMethods = async () => {
+    S.co.pm = undefined;
+    setMethods(PM_DEFAULT);
+    if (!(await save())) return;
+    rerender(); toast("Payment methods reset");
+  };
   return (
     <Card>
       <CardHeader><CardTitle>Payment methods</CardTitle><CardDescription>Rename, reorder, or remove options shown during checkout. Past sales keep their saved payment names.</CardDescription></CardHeader>
@@ -107,7 +113,7 @@ function PaymentMethodsCard() {
             <Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" aria-label={`Remove payment method ${method.n || index + 1}`} onClick={() => setMethods((old) => old.filter((_, i) => i !== index))}><Trash2 aria-hidden="true" /></Button>
           </div>
         ))}
-        <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setMethods((old) => [...old, { n: "", t: "ref" }])}><Plus aria-hidden="true" />Add method</Button><Button onClick={saveMethods}><Save aria-hidden="true" />Save payment methods</Button><Button variant="outline" onClick={() => { S.co.pm = undefined; setMethods(PM_DEFAULT); save().then(rerender); }}><RotateCcw aria-hidden="true" />Reset to default list</Button></div>
+        <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setMethods((old) => [...old, { n: "", t: "ref" }])}><Plus aria-hidden="true" />Add method</Button><Button onClick={saveMethods}><Save aria-hidden="true" />Save payment methods</Button><Button variant="outline" onClick={resetMethods}><RotateCcw aria-hidden="true" />Reset to default list</Button></div>
       </CardContent>
     </Card>
   );
@@ -211,6 +217,10 @@ export default function SettingsView() {
   const [menuOpen, setMenuOpen] = useState(false);
   const c = S.co;
   const up = (p: Partial<Company>) => { Object.assign(c, p); rerender(); };
+  const saveCompanyChange = async (message: string) => {
+    if (!(await save())) return;
+    rerender(); toast(message);
+  };
   const T = (k: keyof Company, label: string) => {
     const id = `company-${String(k)}`;
     return <div className="space-y-1.5"><label htmlFor={id} className="text-sm font-medium">{label}</label><Input id={id} value={String(c[k] ?? "")} onChange={(e) => up({ [k]: e.target.value } as Partial<Company>)} /></div>;
@@ -223,6 +233,7 @@ export default function SettingsView() {
   };
   const letterTest = async () => {
     if (!(await save())) return;
+    toast("Settings saved");
     letterSample({ id: "S000000", t: Date.now(), cashier: "x", cn: "Sample", shift: 0, lines: [{ id: 0, name: "Sample item", qty: 2, price: 150, tx: "T", cost: 0, sn: "", w: "" }, { id: 0, name: "Another item", qty: 1, price: 99.5, tx: "T", cost: 0, sn: "", w: "" }], sub: 399.5, disc: 0, dtxt: "", total: 399.5, pay: "Cash", ref: "", paid: 400, change: 0.5 });
   };
 
@@ -255,7 +266,7 @@ export default function SettingsView() {
       )}
       {category === "Letter size print (8.5×11, Narrow margins, fits 1 page)" && (
         <Card><CardHeader><CardTitle>Letter size print</CardTitle><CardDescription>Customize the logo and footer for letter-sized receipts. Set paper size to Letter to use this automatically.</CardDescription></CardHeader><CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2"><Input aria-label="Letter receipt logo" type="file" accept="image/*" className="h-auto min-h-9 max-w-md file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 600, "png", (d) => { c.llogo = d; save(); rerender(); }); }} />{c.llogo && <Button variant="outline" size="sm" onClick={() => { c.llogo = ""; save(); rerender(); }}>Remove letter logo</Button>}</div>
+          <div className="flex flex-wrap items-center gap-2"><Input aria-label="Letter receipt logo" type="file" accept="image/*" className="h-auto min-h-9 max-w-md file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 600, "png", (d) => { c.llogo = d; void saveCompanyChange("Letter logo saved"); }); }} />{c.llogo && <Button variant="outline" size="sm" onClick={() => { c.llogo = ""; void saveCompanyChange("Letter logo removed"); }}>Remove letter logo</Button>}</div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><Slider label="Width" unit="px" min={40} max={500} value={c.lw || 160} onChange={(n) => up({ lw: n })} /><Slider label="Height" unit="px" min={20} max={250} value={c.lhh || 70} onChange={(n) => up({ lhh: n })} /><div className="space-y-1.5"><label htmlFor="letter-fit" className="text-sm font-medium">Fit</label><Select id="letter-fit" value={c.lf || "contain"} onChange={(e) => up({ lf: e.target.value })}>{FITS.map((x) => <option key={x}>{x}</option>)}</Select></div></div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><Slider label="Zoom" unit="%" min={100} max={400} value={c.lz || 100} onChange={(n) => up({ lz: n })} /><Slider label="Crop left/right" unit="%" min={0} max={100} value={c.lx ?? 50} onChange={(n) => up({ lx: n })} /><Slider label="Crop up/down" unit="%" min={0} max={100} value={c.ly ?? 50} onChange={(n) => up({ ly: n })} /></div>
           <div className="flex min-h-24 items-center justify-center rounded-lg border bg-muted/20 p-3">{c.llogo ? <LetterLogo /> : <small className="text-muted-foreground">No letter logo yet</small>}</div>
@@ -272,7 +283,7 @@ export default function SettingsView() {
       )}
       {category === "Thermal Printer Logo" && (
         <Card><CardHeader><CardTitle>Thermal printer logo</CardTitle><CardDescription>Configure the logo printed on thermal receipts.</CardDescription></CardHeader><CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2"><Input aria-label="Thermal receipt logo" type="file" accept="image/*" className="h-auto min-h-9 max-w-md file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 400, "png", (d) => { c.logo = d; save(); rerender(); }); }} />{c.logo && <Button variant="outline" size="sm" onClick={() => { c.logo = ""; save(); rerender(); }}>Remove logo</Button>}</div>
+          <div className="flex flex-wrap items-center gap-2"><Input aria-label="Thermal receipt logo" type="file" accept="image/*" className="h-auto min-h-9 max-w-md file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 400, "png", (d) => { c.logo = d; void saveCompanyChange("Thermal logo saved"); }); }} />{c.logo && <Button variant="outline" size="sm" onClick={() => { c.logo = ""; void saveCompanyChange("Thermal logo removed"); }}>Remove logo</Button>}</div>
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><label htmlFor="thermal-fit" className="text-sm font-medium">Fit</label><Select id="thermal-fit" value={c.fit} onChange={(e) => up({ fit: e.target.value })}>{FITS.map((x) => <option key={x}>{x}</option>)}</Select></div><Slider label="Logo height on receipt" unit="px" min={30} max={140} value={c.lh} onChange={(n) => up({ lh: n })} /></div>
           <div className="flex min-h-24 w-full max-w-[300px] items-center justify-center rounded-lg border bg-muted/20 p-3">{c.logo ? <LogoImg /> : <small className="text-muted-foreground">No logo yet</small>}</div>
           <Button onClick={saveCo}><Save aria-hidden="true" />Save settings</Button>
@@ -280,12 +291,12 @@ export default function SettingsView() {
       )}
       {category === "Login cover logo" && (
         <Card><CardHeader><CardTitle>Login cover logo</CardTitle><CardDescription>Upload a cover image and use the sliders to resize and crop it.</CardDescription></CardHeader><CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2"><Input aria-label="Login cover image" type="file" accept="image/*" className="h-auto min-h-9 max-w-md file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 1920, "auto", (d) => { c.cover = d; save(); rerender(); }); }} />{c.cover && <Button variant="outline" size="sm" onClick={() => { c.cover = ""; save(); rerender(); }}>Remove cover logo</Button>}</div>
+          <div className="flex flex-wrap items-center gap-2"><Input aria-label="Login cover image" type="file" accept="image/*" className="h-auto min-h-9 max-w-md file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) downscale(f, 1920, "auto", (d) => { c.cover = d; void saveCompanyChange("Login cover image saved"); }); }} />{c.cover && <Button variant="outline" size="sm" onClick={() => { c.cover = ""; void saveCompanyChange("Login cover image removed"); }}>Remove cover logo</Button>}</div>
           <div className="grid gap-3 sm:grid-cols-2"><Slider label="Width" unit="px" min={100} max={1920} value={c.cw || 260} onChange={(n) => up({ cw: n })} /><Slider label="Height" unit="px" min={100} max={1080} value={c.ch || 260} onChange={(n) => up({ ch: n })} /></div>
           <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><label htmlFor="cover-fit" className="text-sm font-medium">Fit</label><Select id="cover-fit" value={c.cf || "contain"} onChange={(e) => up({ cf: e.target.value })}>{FITS.map((x) => <option key={x}>{x}</option>)}</Select></div><Slider label="Zoom" unit="%" min={100} max={400} value={c.cz || 100} onChange={(n) => up({ cz: n })} /></div>
           <div className="grid gap-3 sm:grid-cols-2"><Slider label="Crop left/right" unit="%" min={0} max={100} value={c.cx ?? 50} onChange={(n) => up({ cx: n })} /><Slider label="Crop up/down" unit="%" min={0} max={100} value={c.cy ?? 50} onChange={(n) => up({ cy: n })} /></div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={c.ct !== false} onChange={(e) => up({ ct: e.target.checked })} />Show business name under the cover</label>
-          <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => { up({ cw: 1920, ch: 1080 }); save(); }}>Full HD 1920×1080</Button><Button variant="outline" size="sm" onClick={() => { up({ cz: 100, cx: 50, cy: 50 }); save(); }}>Reset crop</Button></div>
+          <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => { up({ cw: 1920, ch: 1080 }); void saveCompanyChange("Cover image settings saved"); }}>Full HD 1920×1080</Button><Button variant="outline" size="sm" onClick={() => { up({ cz: 100, cx: 50, cy: 50 }); void saveCompanyChange("Cover crop reset"); }}>Reset crop</Button></div>
           <div className="flex min-h-28 max-w-full items-center justify-center overflow-auto rounded-lg border bg-muted/20 p-3">{c.cover ? <CoverImg /> : <small className="text-muted-foreground">No cover logo yet</small>}</div>
           <Button onClick={saveCo}><Save aria-hidden="true" />Save settings</Button>
         </CardContent></Card>

@@ -275,6 +275,7 @@ export default function PosView() {
     const sale = updated.sales.find((candidate) => candidate.id === receiptNumber);
     if (!sale) return toast("Sale was recorded, but Supabase did not return its receipt. Reload before retrying.");
     adoptStore(updated);
+    toast("Sale saved: " + sale.id, "success");
     if (updated.sales.length % 10 === 0) {
       snap(updated);
       await save();

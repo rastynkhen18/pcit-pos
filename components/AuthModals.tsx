@@ -53,7 +53,7 @@ export function ForgotModal() {
   if (gmOn(S)) return <GmRecover />;
   return <KeyReset close={closeM} toast={toast} S={S} save={save} modal={modal} />;
 }
-function KeyReset({ close, toast, S, save }: { close: () => void; toast: (t: string) => void; S: ReturnType<typeof useApp>["S"]; save: () => Promise<boolean>; modal: unknown }) {
+function KeyReset({ close, toast, S, save }: { close: () => void; toast: (t: string, type?: "success") => void; S: ReturnType<typeof useApp>["S"]; save: () => Promise<boolean>; modal: unknown }) {
   const [k, setK] = useState(""), [p, setP] = useState("");
   const go = async () => {
     if (k.trim().toUpperCase() !== RECOVERY_KEY) return toast("Wrong recovery key");
@@ -62,7 +62,7 @@ function KeyReset({ close, toast, S, save }: { close: () => void; toast: (t: str
     if (!a) { a = { u: "admin", p: "", n: "Administrator", r: "admin" }; S.users.push(a); }
     a.p = p; a.r = "admin";
     if (!(await save())) return;
-    close(); toast('Password reset. Log in as "' + a.u + '"');
+    close(); toast('Password reset. Log in as "' + a.u + '"', "success");
   };
   return (
     <div className="np w-[min(400px,86vw)] space-y-3">
@@ -119,7 +119,7 @@ function GmNewPw() {
     if (!u) { u = { u: un, p: "", n: "Administrator", r: "admin" }; S.users.push(u); }
     u.p = p;
     if (!(await save())) return;
-    closeM(); toast('Password updated. Log in as "' + u.u + '"');
+    closeM(); toast('Password updated. Log in as "' + u.u + '"', "success");
   };
   return (
     <div className="np w-[min(400px,86vw)] space-y-3">

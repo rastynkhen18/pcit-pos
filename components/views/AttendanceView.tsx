@@ -57,11 +57,13 @@ function PayslipModal({ employee, from, to }: { employee: Employee; from: string
   const savePayslip = async () => {
     S.ded = S.ded || {};
     S.ded[key] = { al: allowance, ...deductions };
-    if (!(await save())) return toast("Unable to save payslip adjustments");
+    if (!(await save())) { toast("Unable to save payslip adjustments"); return false; }
     rerender();
+    toast("Payslip adjustments saved", "success");
+    return true;
   };
   const printPayslip = async () => {
-    await savePayslip();
+    if (!(await savePayslip())) return;
     pgStyle("L");
     window.print();
   };
@@ -77,14 +79,14 @@ function PayslipModal({ employee, from, to }: { employee: Employee; from: string
         <tbody>
           <tr><td>Regular pay</td><td className="text-right">{reg.toFixed(2)} hrs ({days} day{days === 1 ? "" : "s"})</td><td className="text-right">{m2(hourly)}/hr</td><td className="text-right">{m2(regularPay)}</td></tr>
           <tr><td>Overtime pay (×{employee.otm || 1.25})</td><td className="text-right">{ot.toFixed(2)} hrs</td><td className="text-right">{m2(hourly * (employee.otm || 1.25))}/hr</td><td className="text-right">{m2(overtimePay)}</td></tr>
-          <tr><td colSpan={3}>Allowance / bonus</td><td className="text-right"><Input className="ml-auto h-7 w-24 text-right text-xs print:border-0" type="number" min="0" step="0.01" value={allowance} onChange={(e) => setAllowance(+e.target.value || 0)} onBlur={savePayslip} /></td></tr>
+          <tr><td colSpan={3}>Allowance / bonus</td><td className="text-right"><Input className="ml-auto h-7 w-24 text-right text-xs print:border-0" type="number" min="0" step="0.01" value={allowance} onChange={(e) => setAllowance(+e.target.value || 0)} onBlur={() => savePayslip()} /></td></tr>
           <tr><td colSpan={3}><b>GROSS PAY</b></td><td className="text-right"><b>{m2(gross)}</b></td></tr>
         </tbody>
       </table>
       <table className="mt-2 w-full border-collapse text-xs [&_th]:border-b [&_th]:border-neutral-300 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:border-neutral-300 [&_td]:px-2 [&_td]:py-1.5">
         <thead><tr><th colSpan={3}>Deductions</th><th className="text-right">Amount</th></tr></thead>
         <tbody>{PAY_DEDUCTIONS.map(([k, label]) => (
-          <tr key={k}><td colSpan={3}>{label}</td><td className="text-right"><Input aria-label={label} className="ml-auto h-7 w-24 text-right text-xs print:border-0" type="number" min="0" step="0.01" value={deductions[k] || 0} onChange={(e) => setDeductions((old) => ({ ...old, [k]: +e.target.value || 0 }))} onBlur={savePayslip} /></td></tr>
+          <tr key={k}><td colSpan={3}>{label}</td><td className="text-right"><Input aria-label={label} className="ml-auto h-7 w-24 text-right text-xs print:border-0" type="number" min="0" step="0.01" value={deductions[k] || 0} onChange={(e) => setDeductions((old) => ({ ...old, [k]: +e.target.value || 0 }))} onBlur={() => savePayslip()} /></td></tr>
         ))}<tr><td colSpan={3}><b>TOTAL DEDUCTIONS</b></td><td className="text-right"><b>{m2(deductionsTotal)}</b></td></tr></tbody>
       </table>
       <div className="my-2.5 flex justify-between border-y-2 border-neutral-900 py-1 text-base"><b>NET PAY</b><b>{m2(net)}</b></div>
@@ -97,7 +99,7 @@ function PayslipModal({ employee, from, to }: { employee: Employee; from: string
 }
 
 export default function AttendanceView() {
-  const { S, save, rerender, toast, admin, modal } = useApp();
+  const { S, save, rerender, toast, admin, modal, confirm } = useApp();
   const employees = S.emp || [], attendance = S.att || [];
   const [selected, setSelected] = useState(employees[0]?.id || 0);
   const [edit, setEdit] = useState<number | null>(null);
@@ -197,7 +199,7 @@ export default function AttendanceView() {
         <CardHeader><CardTitle>Today’s attendance</CardTitle><CardDescription>{todayRows.length} attendance record(s) today or still open.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           <Table><TableHeader><TableRow><TableHead>Employee</TableHead><TableHead>Date</TableHead><TableHead>Time in</TableHead><TableHead>Time out</TableHead><TableHead className="text-right">Hours</TableHead>{admin() && <TableHead />}</TableRow></TableHeader>
-            <TableBody>{visibleAttendance.map((a) => { const e = employees.find((x) => x.id === a.e); return <TableRow key={a.id}><TableCell>{e?.n || "(deleted)"}</TableCell><TableCell>{day(a.in)}</TableCell><TableCell>{timeText(a.in)}</TableCell><TableCell>{a.out ? timeText(a.out) : <span className="text-muted-foreground">Still in</span>}</TableCell><TableCell className="text-right">{a.out && e ? hours(a, e).toFixed(2) : "—"}</TableCell>{admin() && <TableCell><Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" aria-label={`Delete attendance for ${e?.n || "deleted employee"}`} onClick={async () => { S.att = attendance.filter((x) => x.id !== a.id); if (await save()) rerender(); }}><Trash2 aria-hidden="true" /></Button></TableCell>}</TableRow>; })}
+            <TableBody>{visibleAttendance.map((a) => { const e = employees.find((x) => x.id === a.e); return <TableRow key={a.id}><TableCell>{e?.n || "(deleted)"}</TableCell><TableCell>{day(a.in)}</TableCell><TableCell>{timeText(a.in)}</TableCell><TableCell>{a.out ? timeText(a.out) : <span className="text-muted-foreground">Still in</span>}</TableCell><TableCell className="text-right">{a.out && e ? hours(a, e).toFixed(2) : "—"}</TableCell>{admin() && <TableCell><Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" aria-label={`Delete attendance for ${e?.n || "deleted employee"}`} onClick={async () => { if (!(await confirm("Delete this attendance record?"))) return; S.att = attendance.filter((x) => x.id !== a.id); if (await save()) { rerender(); toast("Attendance record deleted"); } }}><Trash2 aria-hidden="true" /></Button></TableCell>}</TableRow>; })}
               {!todayRows.length && <TableRow><TableCell colSpan={admin() ? 6 : 5} className="h-24 text-center text-muted-foreground">No attendance records today.</TableCell></TableRow>}
             </TableBody>
           </Table>
@@ -219,7 +221,7 @@ export default function AttendanceView() {
             </div>
             <div className="flex gap-2"><Button onClick={saveEmployee}><Plus aria-hidden="true" />{edit ? "Save changes" : "Add employee"}</Button>{edit && <Button variant="outline" onClick={() => { setEdit(null); setForm(blankEmployee()); }}>Cancel</Button>}</div>
             <Table><TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Position</TableHead><TableHead className="text-right">Daily rate</TableHead><TableHead className="text-right">Hours/day</TableHead><TableHead className="text-right">OT ×</TableHead><TableHead className="w-24" /></TableRow></TableHeader>
-              <TableBody>{visibleEmployees.map((e) => <TableRow key={e.id}><TableCell className="font-medium">{e.n}</TableCell><TableCell>{e.pos}</TableCell><TableCell className="text-right">{m2(e.rate)}</TableCell><TableCell className="text-right">{e.std}</TableCell><TableCell className="text-right">{e.otm}</TableCell><TableCell className="whitespace-nowrap"><Button variant="outline" size="icon-sm" aria-label={`Edit ${e.n}`} onClick={() => { setEdit(e.id); setForm({ ...e }); }}><Pencil aria-hidden="true" /></Button>{" "}<Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" aria-label={`Delete ${e.n}`} onClick={async () => { if (!confirm("Delete this employee and all time records?")) return; S.emp = employees.filter((x) => x.id !== e.id); S.att = attendance.filter((x) => x.e !== e.id); if (await save()) rerender(); }}><Trash2 aria-hidden="true" /></Button></TableCell></TableRow>)}
+              <TableBody>{visibleEmployees.map((e) => <TableRow key={e.id}><TableCell className="font-medium">{e.n}</TableCell><TableCell>{e.pos}</TableCell><TableCell className="text-right">{m2(e.rate)}</TableCell><TableCell className="text-right">{e.std}</TableCell><TableCell className="text-right">{e.otm}</TableCell><TableCell className="whitespace-nowrap"><Button variant="outline" size="icon-sm" aria-label={`Edit ${e.n}`} onClick={() => { setEdit(e.id); setForm({ ...e }); }}><Pencil aria-hidden="true" /></Button>{" "}<Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" aria-label={`Delete ${e.n}`} onClick={async () => { if (!(await confirm("Delete this employee and all time records?"))) return; S.emp = employees.filter((x) => x.id !== e.id); S.att = attendance.filter((x) => x.e !== e.id); if (await save()) { rerender(); toast("Employee and time records deleted"); } }}><Trash2 aria-hidden="true" /></Button></TableCell></TableRow>)}
                 {!employees.length && <TableRow><TableCell colSpan={6} className="h-24 text-center text-muted-foreground">No employees added.</TableCell></TableRow>}
               </TableBody>
             </Table>

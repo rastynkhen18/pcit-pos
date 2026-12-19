@@ -42,7 +42,7 @@ function LabelModal({ name, price, code }: { name: string; price: number; code: 
 }
 
 export default function InventoryView() {
-  const { S, save, refresh, rerender, toast, modal } = useApp();
+  const { S, save, refresh, rerender, toast, modal, confirm } = useApp();
   const [edit, setEdit] = useState<number | null>(null);
   const [f, setF] = useState<Form>(blank());
   const [img, setImg] = useState("");
@@ -73,22 +73,22 @@ export default function InventoryView() {
     S.names[o.code] = o.name; lastLookup.current = "";
     if (edit) Object.assign(S.items.find((x) => x.id === edit)!, o); else S.items.push({ id: uniqueNumericId(), ...o });
     if (!(await save())) { await refresh(); return; }
-    reset(); rerender();
+    reset(); rerender(); toast(edit ? "Item updated" : "Item saved");
   };
   const delSel = async () => {
     const ids = S.items.filter((i) => sel.has(i.id)).map((i) => i.id);
     if (!ids.length) return toast("Select items first");
-    if (!confirm("Delete " + ids.length + " selected item(s)? This cannot be undone.")) return;
+    if (!(await confirm("Delete " + ids.length + " selected item(s)? This cannot be undone."))) return;
     S.items = S.items.filter((x) => !sel.has(x.id));
     if (edit && ids.includes(edit)) reset();
     if (!(await save())) { await refresh(); return; }
     setSel(new Set()); rerender(); toast(ids.length + " item(s) deleted");
   };
   const delItem = async (id: number) => {
-    if (!confirm("Delete this item?")) return;
+    if (!(await confirm("Delete this item?"))) return;
     S.items = S.items.filter((x) => x.id !== id);
     if (!(await save())) { await refresh(); return; }
-    sel.delete(id); if (edit === id) reset(); rerender();
+    sel.delete(id); if (edit === id) reset(); rerender(); toast("Item deleted");
   };
 
   /** barcode scan -> fills the name from memory, or Open Food Facts when online */

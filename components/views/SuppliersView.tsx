@@ -16,7 +16,7 @@ const PAGE_SIZE = 10;
 const blank = (): Supplier => ({ id: 0, n: "", cp: "", ph: "", em: "", ad: "", tin: "", pr: "", terms: "", bank: "", lead: "", nt: "", st: "Active" });
 
 export default function SuppliersView() {
-  const { S, save, rerender, toast } = useApp();
+  const { S, save, rerender, toast, confirm } = useApp();
   const suppliers = S.sup || [], deliveries = S.dlv || [];
   const [edit, setEdit] = useState<number | null>(null);
   const [form, setForm] = useState<Supplier>(blank());
@@ -37,11 +37,11 @@ export default function SuppliersView() {
   };
   const removeSupplier = async (supplier: Supplier) => {
     if (deliveries.some((d) => d.s === supplier.id)) return toast("Supplier has delivery records. Set it to Inactive instead.");
-    if (!confirm("Delete this supplier?")) return;
+    if (!(await confirm("Delete this supplier?"))) return;
     S.sup = suppliers.filter((x) => x.id !== supplier.id);
     S.items.forEach((item) => { if (item.sup === supplier.id) delete item.sup; });
     if (!(await save())) return;
-    reset(); rerender();
+    reset(); rerender(); toast("Supplier deleted");
   };
   const [sid, setSid] = useState<number>(0), [itemId, setItemId] = useState<number>(0);
   const [qty, setQty] = useState(""), [cost, setCost] = useState(""), [date, setDate] = useState(today()), [ref, setRef] = useState("");
@@ -59,12 +59,12 @@ export default function SuppliersView() {
   };
   const markPaid = async (id: number) => {
     const delivery = deliveries.find((x) => x.id === id); if (!delivery) return;
-    delivery.paid = true; delivery.paidOn = today(); if (!(await save())) return; rerender();
+    delivery.paid = true; delivery.paidOn = today(); if (!(await save())) return; rerender(); toast("Delivery marked paid");
   };
   const deleteDelivery = async (id: number) => {
-    const delivery = deliveries.find((x) => x.id === id); if (!delivery || !confirm("Delete this delivery and deduct its quantity from stock?")) return;
+    const delivery = deliveries.find((x) => x.id === id); if (!delivery || !(await confirm("Delete this delivery and deduct its quantity from stock?"))) return;
     const item = S.items.find((x) => x.id === delivery.i); if (item) item.stock -= delivery.qty;
-    S.dlv = deliveries.filter((x) => x.id !== id); if (!(await save())) return; rerender();
+    S.dlv = deliveries.filter((x) => x.id !== id); if (!(await save())) return; rerender(); toast("Delivery deleted and stock updated");
   };
   const exportCsv = () => {
     const quote = (value: unknown) => {
