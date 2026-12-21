@@ -214,7 +214,6 @@ export default function SettingsView() {
   const { S, save, rerender, toast } = useApp();
   const { letterSample } = useReceipt();
   const [category, setCategory] = useState("📧 Gmail security");
-  const [menuOpen, setMenuOpen] = useState(false);
   const c = S.co;
   const up = (p: Partial<Company>) => { Object.assign(c, p); rerender(); };
   const saveCompanyChange = async (message: string) => {
@@ -243,8 +242,7 @@ export default function SettingsView() {
       <Card>
         <CardHeader><CardTitle>Settings</CardTitle><CardDescription>Choose an area to configure.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
-          <Button variant="outline" type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close settings menu" : "☰ " + category}</Button>
-          {menuOpen && <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{categories.map((name) => <Button key={name} type="button" variant={category === name ? "default" : "outline"} className="justify-start whitespace-normal text-left" onClick={() => { setCategory(name); setMenuOpen(false); }}>{name}</Button>)}</div>}
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{categories.map((name) => <Button key={name} type="button" variant={category === name ? "default" : "outline"} className="justify-start whitespace-normal text-left" onClick={() => setCategory(name)}>{name}</Button>)}</div>
         </CardContent>
       </Card>
 
