@@ -357,8 +357,23 @@ export default function PosView() {
   const initials = (name: string) => (name.trim().charAt(0) || "W").toUpperCase();
   const itemCode = (id: number) => S.items.find((item) => item.id === id)?.code || "";
   const reprint = () => {
-    if (!cust.n.trim()) return toast("Input customer first");
-    const latest = [...S.sales].reverse().find((sale) => !sale.void);
+    const customerName = cust.n.trim().toLocaleLowerCase();
+    if (!customerName) return toast("Input customer first");
+    const currentCustomer = {
+      n: customerName,
+      a: cust.a.trim().toLocaleLowerCase(),
+      c: cust.c.trim().toLocaleLowerCase(),
+      t: cust.t.trim().toLocaleLowerCase(),
+      b: cust.b.trim().toLocaleLowerCase(),
+    };
+    const latest = [...S.sales].reverse().find((sale) => {
+      if (sale.void) return false;
+      const saleCustomer = sale.cust || {};
+      if ((saleCustomer.n || "").trim().toLocaleLowerCase() !== currentCustomer.n) return false;
+      return (["a", "c", "t", "b"] as const).every((field) =>
+        !currentCustomer[field] || (saleCustomer[field] || "").trim().toLocaleLowerCase() === currentCustomer[field],
+      );
+    });
     if (!latest) return toast("No completed sale to reprint");
     receipt(latest.id);
   };
