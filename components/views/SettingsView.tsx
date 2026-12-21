@@ -232,9 +232,9 @@ export default function SettingsView() {
     rerender(); toast("Saved");
   };
   const letterTest = async () => {
+    letterSample({ id: "S000000", t: Date.now(), cashier: "x", cn: "Sample", shift: 0, lines: [{ id: 0, name: "Sample item", qty: 2, price: 150, tx: "T", cost: 0, sn: "", w: "" }, { id: 0, name: "Another item", qty: 1, price: 99.5, tx: "T", cost: 0, sn: "", w: "" }], sub: 399.5, disc: 0, dtxt: "", total: 399.5, pay: "Cash", ref: "", paid: 400, change: 0.5 });
     if (!(await save())) return;
     toast("Settings saved");
-    letterSample({ id: "S000000", t: Date.now(), cashier: "x", cn: "Sample", shift: 0, lines: [{ id: 0, name: "Sample item", qty: 2, price: 150, tx: "T", cost: 0, sn: "", w: "" }, { id: 0, name: "Another item", qty: 1, price: 99.5, tx: "T", cost: 0, sn: "", w: "" }], sub: 399.5, disc: 0, dtxt: "", total: 399.5, pay: "Cash", ref: "", paid: 400, change: 0.5 });
   };
 
   const categories = ["📧 Gmail security", "💳 Payment methods", "🖥 Customer display & pole display", "Company & receipt settings", "Letter size print (8.5×11, Narrow margins, fits 1 page)", "Hardware", "Thermal Printer Logo", "Login cover logo"];
@@ -271,6 +271,9 @@ export default function SettingsView() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><Slider label="Zoom" unit="%" min={100} max={400} value={c.lz || 100} onChange={(n) => up({ lz: n })} /><Slider label="Crop left/right" unit="%" min={0} max={100} value={c.lx ?? 50} onChange={(n) => up({ lx: n })} /><Slider label="Crop up/down" unit="%" min={0} max={100} value={c.ly ?? 50} onChange={(n) => up({ ly: n })} /></div>
           <div className="flex min-h-24 items-center justify-center rounded-lg border bg-muted/20 p-3">{c.llogo ? <LetterLogo /> : <small className="text-muted-foreground">No letter logo yet</small>}</div>
           <div className="space-y-1.5"><label htmlFor="letter-footer" className="text-sm font-medium">Letter print footer text (separate from receipt footer; one line per row)</label><textarea id="letter-footer" rows={4} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={c.lfoot == null ? LF : c.lfoot} onChange={(e) => up({ lfoot: e.target.value })} /></div>
+          <div className="space-y-1.5"><span className="text-sm font-medium">Letter footer alignment</span><div className="flex flex-wrap gap-2">{(["left", "center", "right"] as const).map((alignment) => <Button key={alignment} type="button" size="sm" variant={(c.lfa || "center") === alignment ? "default" : "outline"} onClick={() => up({ lfa: alignment })}>{alignment.charAt(0).toUpperCase() + alignment.slice(1)}</Button>)}</div></div>
+          <div className="space-y-1.5"><label htmlFor="letter-footer-2" className="text-sm font-medium">Second letter print footer text (below the first footer)</label><textarea id="letter-footer-2" rows={4} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" value={c.lfoot2 || ""} onChange={(e) => up({ lfoot2: e.target.value })} /></div>
+          <div className="space-y-1.5"><span className="text-sm font-medium">Second letter footer alignment</span><div className="flex flex-wrap gap-2">{(["left", "center", "right"] as const).map((alignment) => <Button key={alignment} type="button" size="sm" variant={(c.lfa2 || "center") === alignment ? "default" : "outline"} onClick={() => up({ lfa2: alignment })}>{alignment.charAt(0).toUpperCase() + alignment.slice(1)}</Button>)}</div></div>
           <Button variant="outline" onClick={letterTest}><Printer aria-hidden="true" />Preview Letter print</Button>
         </CardContent></Card>
       )}

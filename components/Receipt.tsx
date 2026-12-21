@@ -164,7 +164,8 @@ export function LetterModal({ id, sample }: { id?: string; sample?: Sale }) {
           {s.pay === "Cash" && <div className="flex justify-between gap-3"><span>Change</span><span>{m2(s.change)}</span></div>}
         </div>
         <div className="mt-12 w-[40%] border-t border-neutral-900 pt-0.5 text-center text-[11px]">Customer Signature</div>
-        <div style={{ textAlign: "center", marginTop: 12, whiteSpace: "pre-line" }}>{c.lfoot == null ? LF : c.lfoot}</div>
+        <div style={{ textAlign: c.lfa || "center", marginTop: 32, whiteSpace: "pre-line" }}>{c.lfoot == null ? LF : c.lfoot}</div>
+        {c.lfoot2 && <div style={{ textAlign: c.lfa2 || "center", marginTop: 12, whiteSpace: "pre-line" }}>{c.lfoot2}</div>}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 pt-3 print:hidden">
         <Button onClick={() => window.print()}><Printer /> Print Letter (1 page)</Button>
