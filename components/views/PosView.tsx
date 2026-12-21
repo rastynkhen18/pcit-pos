@@ -488,8 +488,8 @@ export default function PosView() {
                   </td>
                   <td style={{ textAlign: "left" }}>{m2(line.price)}</td><td>{line.tx || "T"}</td><td style={{ textAlign: "left" }}><b>{m2(line.price * line.qty)}</b></td>
                   <td style={{ whiteSpace: "nowrap" }}>
-                    {isSvc(S, line) && <Button variant="outline" size="icon-sm" onClick={(e) => { e.stopPropagation(); modal(<EditLine id={line.id} />); }} title="Edit service" aria-label={`Edit ${line.name}`}><Pencil /></Button>}
-                    {" "}<Button variant="destructive" size="icon-sm" onClick={(e) => { e.stopPropagation(); setCart(cart.filter((item) => item.id !== line.id)); if (selectedLine === line.id) setSelectedLine(0); }} title="Remove item" aria-label={`Remove ${line.name}`}><X /></Button>
+                    <Button variant="destructive" size="icon-sm" onClick={(e) => { e.stopPropagation(); setCart(cart.filter((item) => item.id !== line.id)); if (selectedLine === line.id) setSelectedLine(0); }} title="Remove item" aria-label={`Remove ${line.name}`}><X /></Button>
+                    {" "}{isSvc(S, line) && <Button variant="outline" size="icon-sm" onClick={(e) => { e.stopPropagation(); modal(<EditLine id={line.id} />); }} title="Edit service" aria-label={`Edit ${line.name}`}><Pencil /></Button>}
                   </td>
                 </tr>
               ))}</tbody>
