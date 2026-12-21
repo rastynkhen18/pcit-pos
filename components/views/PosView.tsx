@@ -327,17 +327,6 @@ export default function PosView() {
     setQ("");
     setCurrentSale(nextSale);
   };
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.altKey || event.ctrlKey || event.metaKey) return;
-      const match = /^Digit([1-3])$/.exec(event.code);
-      if (!match) return;
-      event.preventDefault();
-      switchSale(Number(match[1]) - 1);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  });
   const removeSelected = () => {
     if (!selectedLine) return toast("Tap an item row first");
     setCart(cart.filter((line) => line.id !== selectedLine));
@@ -407,6 +396,39 @@ export default function PosView() {
     if (!shift()) return toast("Open your shift first (Shift tab)");
     modal(<PaymentModal total={T.total} charge={charge} />);
   };
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const functionKey = /^F([1-9]|1[0-2])$/.exec(event.key || event.code);
+        if (functionKey) {
+          event.preventDefault();
+          switch (Number(functionKey[1])) {
+            case 1: clearAll(); break;
+            case 2: payNow(); break;
+            case 3: reprint(); break;
+            case 4: removeSelected(); break;
+            case 5: modal(<CustomerModal />); break;
+            case 6: changeSelectedQty(); break;
+            case 7: setPercentDiscount(); break;
+            case 8: setFixedDiscount(); break;
+            case 9: setPay("Credit"); break;
+            case 10: modal(<BrowseModal />); break;
+            case 11: drwOpen(toast); break;
+            case 12: setV("shift"); break;
+          }
+          return;
+        }
+      }
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      const match = /^Digit([1-3])$/.exec(event.code);
+      if (!match) return;
+      event.preventDefault();
+      switchSale(Number(match[1]) - 1);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  });
   const n = cart.reduce((sum, line) => sum + line.qty, 0);
   const documentNumber = `S${String(S.sid).padStart(6, "0")}`;
   const search = q.trim();
