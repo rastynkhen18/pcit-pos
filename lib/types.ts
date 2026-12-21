@@ -71,6 +71,7 @@ export interface Store {
   co: Company; users: User[]; items: Item[]; sales: Sale[]; shifts: Shift[]; exp: Expense[];
   eid: number; seq: number; iid: number; sid: number; bk: { t: number; d: string }[];
   names: Record<string, string>; rid?: number; seedTs?: number; gm?: Gmail;
+  cats?: string[]; deletedCats?: string[];
   sup?: Supplier[]; dlv?: Delivery[]; emp?: Employee[]; att?: Attendance[]; ded?: Record<string, Record<string, number>>;
   eidn?: number; aid?: number;
 }

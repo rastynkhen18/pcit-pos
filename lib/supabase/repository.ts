@@ -334,6 +334,8 @@ export async function loadStoreFromSupabase(): Promise<Store> {
     bk: Array.isArray(savedSettings.backups) ? savedSettings.backups as Store["bk"] : [],
     names: Object.fromEntries(items.map((item) => [item.code, item.name])),
     rid: returns.length, gm: savedSettings.gmail as Gmail | undefined,
+    cats: Array.isArray(savedSettings.categories) ? savedSettings.categories as string[] : [],
+    deletedCats: Array.isArray(savedSettings.deletedCategories) ? savedSettings.deletedCategories as string[] : [],
     sup: Array.isArray(savedSettings.suppliers) ? savedSettings.suppliers as Store["sup"] : [],
     dlv: Array.isArray(savedSettings.deliveries) ? savedSettings.deliveries as Store["dlv"] : [],
     emp: Array.isArray(savedSettings.employees) ? savedSettings.employees as Store["emp"] : [],
@@ -366,6 +368,7 @@ async function persistStoreSnapshot(store: Store, previous: Store | null): Promi
   const companyChanged = changed(store.co, previous?.co);
   const appSettingsChanged = companyChanged || changed(store.gm, previous?.gm)
     || changed(store.bk, previous?.bk) || changed(store.names, previous?.names)
+    || changed(store.cats, previous?.cats) || changed(store.deletedCats, previous?.deletedCats)
     || changed(store.sup, previous?.sup) || changed(store.dlv, previous?.dlv)
     || changed(store.emp, previous?.emp) || changed(store.att, previous?.att)
     || changed(store.ded, previous?.ded);
@@ -547,6 +550,7 @@ async function persistStoreSnapshot(store: Store, previous: Store | null): Promi
     const appSettingsResult = await db.from("pos_app_settings").upsert({
       id: 1, settings: {
         company: store.co, gmail: store.gm || null, backups: store.bk, names: store.names,
+        categories: store.cats || [], deletedCategories: store.deletedCats || [],
         suppliers: store.sup || [], deliveries: store.dlv || [], employees: store.emp || [],
         attendance: store.att || [], deductions: store.ded || {}, employeeId: store.eidn || 1,
         attendanceId: store.aid || 1,
