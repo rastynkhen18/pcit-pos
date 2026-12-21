@@ -124,7 +124,7 @@ const CD_DEFAULT: CustomerDisplayConfig = {
     on: true, title: "Welcome!", welcome: "Thank you for shopping with us.",
     promos: "Ask about our PC build packages\nFree PC check-up with every service\nWe also repair laptops, printers and CCTV",
     secs: 6, thanks: "Thank you! Please come again.", thx: 8, footer: "", accent: "#1565c0",
-    size: "n", lsrc: "co", logoData: "", lsz: "m", name: "", lidle: true, lname: true, vat: true,
+    size: "n", lsrc: "co", logoData: "", lsz: "m", name: "", lname: true, vat: true,
   },
   pole: {
     on: false, proto: "cd5220", baud: 9600, w: 20, sym: "P",
@@ -184,7 +184,7 @@ function CustomerDisplayCard() {
           </div>
           <div className="flex flex-wrap items-center gap-2"><Input aria-label="Custom customer display logo" type="file" accept="image/*" className="h-auto min-h-9 max-w-md file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const file = e.target.files?.[0]; if (file) downscale(file, 800, "auto", (data) => { setMon("logoData", data); setMon("lsrc", "custom"); }); }} /><Button variant="outline" size="sm" onClick={() => { setMon("logoData", ""); setMon("lsrc", "co"); }}>Remove custom logo</Button></div>
           <div className="flex min-h-24 items-center justify-center rounded-lg border bg-muted/20 p-3">{config.mon.lsrc === "co" ? (S.co.logo ? <LogoImg /> : <small className="text-muted-foreground">No company logo set in Company settings</small>) : config.mon.logoData ? <img src={config.mon.logoData} alt="Custom logo" className="max-h-20 max-w-64 object-contain" /> : <small className="text-muted-foreground">No custom logo uploaded yet</small>}</div>
-          <div className="flex flex-wrap gap-4 text-sm"><label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-primary" checked={config.mon.lidle} onChange={(e) => setMon("lidle", e.target.checked)} />Show logo large on welcome screen</label><label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-primary" checked={config.mon.lname} onChange={(e) => setMon("lname", e.target.checked)} />Show store name next to logo</label><label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-primary" checked={config.mon.vat} onChange={(e) => setMon("vat", e.target.checked)} />Show VAT line</label></div>
+          <div className="flex flex-wrap gap-4 text-sm"><label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-primary" checked={config.mon.lname} onChange={(e) => setMon("lname", e.target.checked)} />Show store name next to logo</label><label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-primary" checked={config.mon.vat} onChange={(e) => setMon("vat", e.target.checked)} />Show VAT line</label></div>
         </section>
         <section className="space-y-3">
           <div><h3 className="text-base font-semibold">Pole display (2-line)</h3><p className="text-sm text-muted-foreground">For serial / USB-serial pole displays. Use Chrome or Edge with Web Serial.</p></div>

@@ -44,7 +44,7 @@ export interface CustomerDisplayConfig {
   mon: {
     on: boolean; title: string; welcome: string; promos: string; secs: number; thanks: string;
     thx: number; footer: string; accent: string; size: "n" | "l"; lsrc: "co" | "custom" | "none";
-    logoData: string; lsz: "s" | "m" | "l"; name: string; lidle: boolean; lname: boolean; vat: boolean;
+    logoData: string; lsz: "s" | "m" | "l"; name: string; lname: boolean; vat: boolean;
   };
   pole: {
     on: boolean; proto: "cd5220" | "epson" | "plain"; baud: number; w: number; sym: string;

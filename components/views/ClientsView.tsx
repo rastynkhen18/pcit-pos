@@ -4,7 +4,6 @@ import { Download, Printer, RotateCcw, UserRoundCheck } from "lucide-react";
 import { useApp } from "@/lib/store";
 import type { Sale } from "@/lib/types";
 import { day, m2, pgStyle, rtAmt, today } from "@/lib/utils";
-import { LogoImg } from "../Bits";
 import { useReceipt } from "../Receipt";
 import { VoidModal } from "../VoidReturn";
 import { Button } from "@/components/ui/button";
@@ -189,7 +188,6 @@ export default function ClientsView() {
         </div>
 
         <div className="flex items-center gap-3 rounded-lg bg-muted/50 p-3 print:justify-center print:bg-transparent">
-          <LogoImg h={42} className="max-w-24 object-contain print:hidden" />
           <div className="min-w-0"><p className="font-semibold">{S.co.name} – Sales History</p><p className="text-sm text-muted-foreground">{L.length} record(s) · {m2(gross)}</p></div>
         </div>
         <div className="print:hidden">
