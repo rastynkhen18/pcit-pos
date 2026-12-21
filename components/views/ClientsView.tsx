@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Download, Printer, RotateCcw, UserRoundCheck } from "lucide-react";
+import { Ban, Download, FileText, Printer, RotateCcw, UserRoundCheck } from "lucide-react";
 import { useApp } from "@/lib/store";
 import type { Sale } from "@/lib/types";
 import { day, m2, pgStyle, rtAmt, today } from "@/lib/utils";
@@ -139,9 +139,9 @@ export default function ClientsView() {
       {actions && (
         <TableCell className="whitespace-nowrap print:hidden">
           <div className="flex flex-wrap gap-1">
-            <Button variant="outline" size="sm" onClick={() => receipt(row.id)}>Receipt</Button>
-            <Button variant="outline" size="sm" onClick={() => letter(row.id)}>Letter</Button>
-            {!row.sale.void && <Button variant="destructive" size="sm" onClick={() => voidSale(row.sale)}>Void</Button>}
+            <Button variant="outline" size="icon-sm" aria-label={`Print receipt ${row.id}`} title="Print receipt" onClick={() => receipt(row.id)}><Printer aria-hidden="true" /></Button>
+            <Button variant="outline" size="icon-sm" aria-label={`Print letter receipt ${row.id}`} title="Print letter receipt" onClick={() => letter(row.id)}><FileText aria-hidden="true" /></Button>
+            {!row.sale.void && <Button variant="destructive" size="icon-sm" aria-label={`Void sale ${row.id}`} title="Void sale" onClick={() => voidSale(row.sale)}><Ban aria-hidden="true" /></Button>}
           </div>
         </TableCell>
       )}
