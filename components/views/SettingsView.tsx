@@ -151,8 +151,22 @@ function CustomerDisplayCard() {
   const openCustomerScreen = () => {
     const popup = window.open("", "_blank", "popup,width=1280,height=720");
     if (!popup) return toast("Pop-ups are blocked. Allow pop-ups, then try again.");
-    const accent = config.mon.accent || "#1565c0";
-    popup.document.write(`<!doctype html><html><head><title>Customer Display</title><style>body{margin:0;background:${accent};color:#fff;font-family:system-ui;display:grid;place-items:center;height:100vh;text-align:center}.wrap{max-width:900px;padding:32px}.title{font-size:64px;font-weight:800}.welcome{font-size:30px;margin-top:16px}.promo{margin-top:36px;padding:16px 24px;border-radius:12px;background:#ffffff22;font-size:24px}</style></head><body><div class="wrap"><div class="title">${config.mon.title || "Welcome!"}</div><div class="welcome">${config.mon.welcome || ""}</div><div class="promo">${(config.mon.promos || "").split("\n").filter(Boolean)[0] || ""}</div></div></body></html>`);
+    const C = config.mon;
+    const accent = C.accent || "#1565c0";
+    const name = C.name?.trim() || S.co.name;
+    const promos = (C.promos || "Ask about our PC build packages\nFree PC check-up with every service\nWe also repair laptops, printers and CCTV").split("\n").filter(Boolean);
+    const logo = C.lsrc === "custom" ? (C.logoData || "") : C.lsrc === "none" ? "" : (S.co.logo || "");
+    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Customer Display</title><style>
+      :root{--ac:${accent};font-size:clamp(14px,1.45vw,30px)}*{box-sizing:border-box}html,body{height:100%;margin:0}body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#eef4fb;color:#10264a;display:flex;flex-direction:column;overflow:hidden}
+      header{display:flex;align-items:center;gap:1rem;padding:.7rem 1.6rem;background:#fff;border-bottom:.2rem solid var(--ac)}#brand{display:flex;align-items:center;gap:.8rem;min-width:0;flex:1}#brand img{height:var(--lh,3.2rem);width:auto;max-width:40vw;object-fit:contain;background:#fff;border-radius:1rem;padding:.3rem}#brand b{font-size:1.7rem;color:var(--ac);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#clock{color:#5b6f8f;font-size:1rem}#fs{border:0;background:var(--ac);color:#fff;border-radius:.4rem;padding:.35rem .7rem;font-size:1rem}
+      #view{flex:1;min-height:0;display:flex}.idle{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2rem;gap:1rem;background:linear-gradient(135deg,var(--ac),color-mix(in srgb,var(--ac) 55%,#000));color:#fff}.title{font-size:3.6rem;font-weight:700;line-height:1.1}.welcome{font-size:1.7rem;opacity:.92}.promo{margin-top:1.5rem;font-size:1.7rem;min-height:2.2em;padding:.8rem 1.6rem;border-radius:.8rem;background:#ffffff29}
+      footer{padding:.6rem 1.6rem;background:#fff;color:#5b6f8f;text-align:center;font-size:1rem;border-top:1px solid #d5e2f2}${C.footer ? "" : ";display:none"}
+    </style></head><body><header><div id="brand">${logo ? `<img src="${logo}" alt="">` : ""}<b>${name}</b></div><div id="clock"></div><button id="fs" title="Full screen">⛶</button></header><div id="view"><div class="idle"><div class="title">${C.title || "Welcome!"}</div><div class="welcome">${C.welcome || "Thank you for shopping with us."}</div><div class="promo" id="promo"></div></div></div><footer>${C.footer || ""}</footer><script>
+      const promos=${JSON.stringify(promos)},clock=document.getElementById("clock"),fs=document.getElementById("fs");let pi=0;
+      function tick(){const d=new Date();clock.textContent=d.toLocaleString("en-PH",{weekday:"long",year:"numeric",month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"})}tick();setInterval(tick,1000);
+      const promo=document.getElementById("promo");function rotate(){promo.textContent=promos[pi%promos.length]||"";pi++}rotate();setInterval(rotate,${Math.max(2,C.secs || 6)}*1000);
+      fs.onclick=()=>document.documentElement.requestFullscreen?.();
+    </script></body></html>`);
     popup.document.close();
   };
 
