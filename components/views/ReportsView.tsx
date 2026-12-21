@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useApp } from "@/lib/store";
 import { allRets, day, lineCost, m2, pgStyle, today } from "@/lib/utils";
 import { LogoImg } from "../Bits";
-import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -84,6 +84,34 @@ export default function ReportsView() {
   const low = S.items.filter((i) => i.stock <= 3);
   const unit = R.p === "d" ? "Hour" : R.p === "y" ? "Month" : "Date";
 
+  const exportCsv = () => {
+    const quote = (value: unknown) => {
+      let text = String(value ?? "");
+      if (/^[=+\-@]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const rows: unknown[][] = [
+      [S.co.name, "Sales summary report"],
+      ["Period", R.f === R.t ? R.f : `${R.f} to ${R.t}`],
+      ["Cashier", R.c ? S.users.find((u) => u.u === R.c)?.n || R.c : "All cashiers"],
+      [],
+      ["Summary", unit, "Transactions", "Gross", "Discounts", "Returns", "Net sales", "Cost", "Profit", "Voids"],
+      ...summaryRows.map(({ k, g }) => [k, k, g.n, g.g, g.x, g.r, g.g - g.x - g.r, g.c, g.g - g.x - g.r - g.c, g.vn ? `${g.vn} - ${m2(g.v)}` : "-"]),
+      [],
+      ["Items sold", "Quantity", "Amount"],
+      ...itemRows.map(([name, value]) => [name, value.q, value.a]),
+      [],
+      ["Voids & returns", "Date", "Type", "Invoice", "Items", "Reason", "By", "Amount"],
+      ...VR.map((x) => [x.k, new Date(x.t).toLocaleString(), x.k, x.inv, x.it, x.rs, x.by, x.a]),
+    ];
+    const csv = rows.map((row) => row.map(quote).join(",")).join("\r\n");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+    link.download = "sales-report-" + today() + ".csv";
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+
   const renderSummaryRows = (rows: typeof summaryRows) => rows.map(({ k, g }) => (
     <TableRow key={k}><TableCell>{k}</TableCell><TableCell className="text-right">{g.n}</TableCell><TableCell className="text-right">{m2(g.g)}</TableCell><TableCell className="text-right">{m2(g.x)}</TableCell><TableCell className="text-right">{m2(g.r)}</TableCell><TableCell className="text-right">{m2(g.g - g.x - g.r)}</TableCell><TableCell className="text-right">{m2(g.c)}</TableCell><TableCell className="text-right">{m2(g.g - g.x - g.r - g.c)}</TableCell><TableCell className="text-right">{g.vn ? g.vn + " · " + m2(g.v) : "-"}</TableCell></TableRow>
   ));
@@ -101,7 +129,8 @@ export default function ReportsView() {
         <div className="flex flex-wrap gap-2 print:hidden">
           {([["d", "Daily"], ["w", "Weekly"], ["m", "Monthly"], ["y", "Yearly"]] as [P, string][]).map(([period, label]) => <Button key={period} variant={R.p === period ? "default" : "outline"} onClick={() => setP(period)}>{label}</Button>)}
           {R.p && <><Button variant="outline" onClick={() => shiftP(-1)}><ChevronLeft aria-hidden="true" />Previous</Button><Button variant="outline" onClick={() => shiftP(1)}>Next<ChevronRight aria-hidden="true" /></Button></>}
-          <Button className="sm:ml-auto" onClick={() => { pgStyle("L"); window.print(); }}><Printer aria-hidden="true" />Print report</Button>
+          <Button variant="outline" className="sm:ml-auto" onClick={exportCsv}><Download aria-hidden="true" />Export CSV</Button>
+          <Button onClick={() => { pgStyle("L"); window.print(); }}><Printer aria-hidden="true" />Print report</Button>
         </div>
         <div className="text-center">
           <LogoImg h={50} />

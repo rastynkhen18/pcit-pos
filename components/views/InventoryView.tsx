@@ -47,6 +47,7 @@ export default function InventoryView() {
   const [f, setF] = useState<Form>(blank());
   const [img, setImg] = useState("");
   const [q, setQ] = useState("");
+  const [category, setCategory] = useState("");
   const [page, setPage] = useState(1);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const lastLookup = useRef("");
@@ -56,7 +57,10 @@ export default function InventoryView() {
   const reset = () => { setEdit(null); setF(blank()); setImg(""); lastLookup.current = ""; };
 
   const ql = q.toLowerCase();
-  const VI = S.items.filter((i) => !ql || i.name.toLowerCase().includes(ql) || i.code.includes(q));
+  const VI = S.items.filter((i) =>
+    (!category || i.cat === category) &&
+    (!ql || i.name.toLowerCase().includes(ql) || i.code.includes(q) || i.cat.toLowerCase().includes(ql)),
+  );
   const pageCount = Math.max(1, Math.ceil(VI.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const visibleItems = VI.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -117,6 +121,7 @@ export default function InventoryView() {
 
   const lowL = S.items.filter((i) => i.stock <= sa(S));
   const cats = (() => { const c = f.cat.trim(); return CATS.includes(c) || !c ? CATS : [c, ...CATS]; })();
+  const categoryOptions = [...new Set([...CATS, ...S.items.map((i) => i.cat).filter(Boolean)])].sort();
   return (
     <div className="space-y-4">
       <Card>
@@ -127,7 +132,7 @@ export default function InventoryView() {
             <div className="space-y-1.5"><label htmlFor="item-price" className="text-sm font-medium">Price (₱)</label><Input id="item-price" type="number" min={0} step="0.01" value={f.price} onChange={(e) => set("price", e.target.value)} /></div>
             <div className="space-y-1.5"><label htmlFor="item-cost" className="text-sm font-medium">Cost (₱)</label><Input id="item-cost" type="number" min={0} step="0.01" value={f.cost} onChange={(e) => set("cost", e.target.value)} /></div>
             <div className="space-y-1.5"><label htmlFor="item-stock" className="text-sm font-medium">Stock</label><Input id="item-stock" type="number" min={0} step={1} value={f.stock} onChange={(e) => set("stock", e.target.value)} /></div>
-            <div className="space-y-1.5"><label htmlFor="item-category" className="text-sm font-medium">Category</label><Select id="item-category" value={f.cat} onChange={(e) => set("cat", e.target.value)}><option value="">— Select category —</option>{cats.map((x) => <option key={x}>{x}</option>)}</Select></div>
+            <div className="space-y-1.5"><label htmlFor="item-category" className="text-sm font-medium">Class / category</label><Select id="item-category" value={f.cat} onChange={(e) => set("cat", e.target.value)}><option value="">— Select class / category —</option>{cats.map((x) => <option key={x}>{x}</option>)}</Select></div>
             <div className="space-y-1.5"><label htmlFor="item-supplier" className="text-sm font-medium">Supplier</label><Select id="item-supplier" value={f.sup} onChange={(e) => set("sup", e.target.value)}><option value="">— None —</option>{(S.sup || []).map((x) => <option key={x.id} value={String(x.id)}>{x.n}</option>)}</Select></div>
             <div className="space-y-1.5"><label htmlFor="item-warranty" className="text-sm font-medium">Warranty</label><Select id="item-warranty" value={f.w} onChange={(e) => set("w", e.target.value)}>{WAR.map((x) => <option key={x}>{x}</option>)}</Select></div>
             <div className="space-y-1.5"><label htmlFor="item-serial" className="text-sm font-medium">Serial no. (optional)</label><Input id="item-serial" value={f.sn} onChange={(e) => set("sn", e.target.value)} /></div>
@@ -148,7 +153,13 @@ export default function InventoryView() {
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div><CardTitle>Inventory <span className="text-muted-foreground">({S.items.length})</span></CardTitle><CardDescription>Search, select, and manage stocked products.</CardDescription></div>
-            <div className="w-full sm:max-w-xs"><Input aria-label="Search inventory" placeholder="Search name or barcode…" value={q} onChange={(e) => { setPage(1); setQ(e.target.value); }} /></div>
+            <div className="flex w-full flex-col gap-2 sm:max-w-md sm:flex-row">
+              <Input aria-label="Search inventory" placeholder="Search name, barcode, or category…" value={q} onChange={(e) => { setPage(1); setQ(e.target.value); }} />
+              <Select aria-label="Filter by category" value={category} onChange={(e) => { setPage(1); setCategory(e.target.value); }}>
+                <option value="">All categories</option>
+                {categoryOptions.map((x) => <option key={x}>{x}</option>)}
+              </Select>
+            </div>
           </div>
           {lowL.length > 0 && <p className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm font-medium text-destructive">⚠️ Stock alert ({sa(S)} or below): {lowL.map((i) => `${i.name} (${i.stock})`).join(", ")}</p>}
         </CardHeader>
@@ -160,18 +171,19 @@ export default function InventoryView() {
             <Button variant="destructive" size="sm" disabled={!nsel} onClick={delSel}><Trash2 aria-hidden="true" />Delete selected ({nsel})</Button>
           </div>
           <Table>
-            <TableHeader><TableRow><TableHead className="w-10"><input type="checkbox" className="size-4 accent-primary" checked={allv} onChange={(e) => selAll(e.target.checked)} title="Select all filtered items" aria-label="Select all filtered items" /></TableHead><TableHead>Item</TableHead><TableHead>Barcode</TableHead><TableHead className="text-right">Cost</TableHead><TableHead className="text-right">Price</TableHead><TableHead className="text-right">Stock</TableHead><TableHead className="w-32" /></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead className="w-10"><input type="checkbox" className="size-4 accent-primary" checked={allv} onChange={(e) => selAll(e.target.checked)} title="Select all filtered items" aria-label="Select all filtered items" /></TableHead><TableHead>Item</TableHead><TableHead>Class / category</TableHead><TableHead>Barcode</TableHead><TableHead className="text-right">Cost</TableHead><TableHead className="text-right">Price</TableHead><TableHead className="text-right">Stock</TableHead><TableHead className="w-32" /></TableRow></TableHeader>
             <TableBody>
               {visibleItems.map((i) => (
                 <TableRow key={i.id} className={`cursor-pointer ${sel.has(i.id) ? "bg-primary/5" : ""}`} onClick={() => tgl(i.id)}>
                   <TableCell><input type="checkbox" className="size-4 accent-primary" checked={sel.has(i.id)} onClick={(e) => e.stopPropagation()} onChange={() => tgl(i.id)} aria-label={`Select ${i.name}`} /></TableCell>
                   <TableCell><div className="flex min-w-48 items-center gap-3"><Thumb i={i} /><span className="min-w-0"><span className="block font-medium">{i.name}</span><small className="block text-muted-foreground">{i.cat} · {i.tx || "T"}{i.sup ? " · " + ((S.sup || []).find((x) => x.id === i.sup)?.n || "") : ""}{i.sn ? " · SN " + i.sn : ""}{i.w && i.w !== "No Warranty" ? " · " + i.w : ""}</small></span></div></TableCell>
+                  <TableCell><span className="rounded-full bg-muted px-2 py-1 text-xs font-medium">{i.cat || "Uncategorized"}</span></TableCell>
                   <TableCell className="font-mono text-xs">{i.code}</TableCell><TableCell className="text-right tabular-nums">{m2(i.cost || 0)}</TableCell><TableCell className="text-right tabular-nums">{m2(i.price)}</TableCell>
                   <TableCell className={`text-right font-medium tabular-nums ${i.stock <= sa(S) ? "text-destructive" : ""}`}>{i.stock}</TableCell>
                   <TableCell className="whitespace-nowrap" onClick={(e) => e.stopPropagation()}><div className="flex gap-1"><Button variant="outline" size="icon-sm" aria-label={`Print barcode for ${i.name}`} onClick={() => modal(<LabelModal name={i.name} price={i.price} code={i.code} />)}><Printer aria-hidden="true" /></Button><Button variant="outline" size="icon-sm" aria-label={`Edit ${i.name}`} onClick={() => startEdit(i)}><Pencil aria-hidden="true" /></Button><Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" aria-label={`Delete ${i.name}`} onClick={() => delItem(i.id)}><Trash2 aria-hidden="true" /></Button></div></TableCell>
                 </TableRow>
               ))}
-              {!VI.length && <TableRow><TableCell colSpan={7} className="h-24 text-center text-muted-foreground">No inventory items match this search.</TableCell></TableRow>}
+              {!VI.length && <TableRow><TableCell colSpan={8} className="h-24 text-center text-muted-foreground">No inventory items match this search.</TableCell></TableRow>}
             </TableBody>
           </Table>
           <Pagination page={currentPage} pageSize={PAGE_SIZE} total={VI.length} onPageChange={setPage} />

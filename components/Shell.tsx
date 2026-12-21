@@ -4,7 +4,6 @@ import { useApp } from "@/lib/store";
 import { toggleFs } from "@/lib/fullscreen";
 import { Button } from "@/components/ui/button";
 import {
-  BarChart3,
   CalendarDays,
   Clock3,
   Database,
@@ -37,9 +36,7 @@ import Dashboard from "./views/Dashboard";
 import PosView from "./views/PosView";
 import ShiftView from "./views/ShiftView";
 import SalesView from "./views/SalesView";
-import ClientsView from "./views/ClientsView";
 import InventoryView from "./views/InventoryView";
-import ReportsView from "./views/ReportsView";
 import UsersView from "./views/UsersView";
 import SettingsView from "./views/SettingsView";
 import BackupView from "./views/BackupView";
@@ -47,8 +44,8 @@ import AttendanceView from "./views/AttendanceView";
 import SuppliersView from "./views/SuppliersView";
 
 const VIEWS: Record<string, () => ReactElement> = {
-  dash: Dashboard, pos: PosView, shift: ShiftView, sales: SalesView, cli: ClientsView,
-  inv: InventoryView, rep: ReportsView, usr: UsersView, set: SettingsView, bak: BackupView,
+  dash: Dashboard, pos: PosView, shift: ShiftView, sales: SalesView,
+  inv: InventoryView, usr: UsersView, set: SettingsView, bak: BackupView,
   att: AttendanceView, sup: SuppliersView,
 };
 
@@ -58,10 +55,8 @@ const NAV_ICONS = {
   shift: Clock3,
   att: CalendarDays,
   sales: Receipt,
-  cli: Users,
   inv: Package,
   sup: Truck,
-  rep: BarChart3,
   usr: Users,
   set: Settings,
   bak: Database,
@@ -69,8 +64,8 @@ const NAV_ICONS = {
 
 export default function Shell() {
   const { S, U, V, setV, admin, shift, login } = useApp();
-  const tabs: [keyof typeof NAV_ICONS, string][] = [["pos", "POS"], ["shift", "Shift"], ["att", "Time & Payroll"], ["sales", "Sales"], ["cli", "Clients"]];
-  if (admin()) tabs.push(["inv", "Inventory"], ["sup", "Suppliers"], ["rep", "Reports"], ["usr", "Users"], ["set", "Settings"], ["bak", "Backup"]);
+  const tabs: [keyof typeof NAV_ICONS, string][] = [["pos", "POS"], ["shift", "Shift"], ["att", "Time & Payroll"], ["sales", "Sales"]];
+  if (admin()) tabs.push(["inv", "Inventory"], ["sup", "Suppliers"], ["usr", "Users"], ["set", "Settings"], ["bak", "Backup"]);
   if (admin()) tabs.unshift(["dash", "Dashboard"]);
   const View = VIEWS[tabs.some((t) => t[0] === V) ? V : "pos"];
   const sh = shift();

@@ -1,110 +1,208 @@
 "use client";
 import { useState } from "react";
+import { Download, Printer, RotateCcw, UserRoundCheck } from "lucide-react";
 import { useApp } from "@/lib/store";
+import type { Sale } from "@/lib/types";
 import { day, m2, pgStyle, rtAmt, today } from "@/lib/utils";
 import { LogoImg } from "../Bits";
 import { useReceipt } from "../Receipt";
+import { VoidModal } from "../VoidReturn";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
+import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const PAGE_SIZE = 10;
-
-type P = "a" | "w" | "m" | "y";
+type Status = "" | "ok" | "void" | "ret";
+interface Filters {
+  status: Status;
+  from: string;
+  to: string;
+  payment: string;
+  cashier: string;
+  query: string;
+  named: boolean;
+}
 
 export default function ClientsView() {
-  const { S, U, admin, toast } = useApp();
+  const { S, U, admin, modal, toast } = useApp();
   const { receipt, letter } = useReceipt();
-  const [CI, setCI] = useState<{ p: P; a: string; q: string; o: boolean }>({ p: "a", a: today(), q: "", o: false });
+  const [filters, setFilters] = useState<Filters>({
+    status: "", from: "", to: "", payment: "", cashier: "", query: "", named: false,
+  });
   const [page, setPage] = useState(1);
 
-  const range = (): [string, string] => {
-    const [y, m, d] = CI.a.split("-").map(Number), D = new Date(y, m - 1, d);
-    if (CI.p === "w") { const w = (D.getDay() + 6) % 7; return [day(new Date(y, m - 1, d - w)), day(new Date(y, m - 1, d - w + 6))]; }
-    if (CI.p === "m") return [day(new Date(y, m - 1, 1)), day(new Date(y, m, 0))];
-    if (CI.p === "y") return [day(new Date(y, 0, 1)), day(new Date(y, 11, 31))];
-    return ["0000-00-00", "9999-99-99"];
-  };
-  const label = () => {
-    const r = range(), [y, m] = CI.a.split("-").map(Number);
-    return CI.p === "w" ? r[0] + " to " + r[1] : CI.p === "m" ? new Date(y, m - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" }) : CI.p === "y" ? String(y) : "All dates";
-  };
-  const setP = (p: P) => { setPage(1); setCI({ ...CI, p, a: today() }); };
-  const shiftP = (n: number) => {
-    const [y, m, d] = CI.a.split("-").map(Number);
+  const mine = S.sales.filter((x) => admin() || x.cashier === U!.u);
+  const payments = [...new Set(mine.map((x) => x.pay))];
+  const cashiers = [...new Map(mine.map((x) => [x.cashier, x.cn])).entries()];
+
+  const updateFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
     setPage(1);
-    setCI({ ...CI, a: day(CI.p === "y" ? new Date(y + n, m - 1, 1) : CI.p === "m" ? new Date(y, m - 1 + n, 1) : new Date(y, m - 1, d + n * 7)) });
+    setFilters((current) => ({ ...current, [key]: value }));
   };
+  const setPeriod = (period: "d" | "w" | "m" | "a") => {
+    setPage(1);
+    const now = new Date();
+    if (period === "a") {
+      setFilters((current) => ({ ...current, from: "", to: "" }));
+      return;
+    }
+    const to = today();
+    let from = to;
+    if (period === "w") {
+      const start = new Date(now);
+      start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+      from = day(start);
+    }
+    if (period === "m") from = day(new Date(now.getFullYear(), now.getMonth(), 1));
+    setFilters((current) => ({ ...current, from, to }));
+  };
+  const clearFilters = () => {
+    setPage(1);
+    setFilters({ status: "", from: "", to: "", payment: "", cashier: "", query: "", named: false });
+  };
+
   const list = () => {
-    const r = range(), ql = CI.q.trim().toLowerCase();
-    return S.sales.filter((x) => (admin() || x.cashier === U!.u) && day(x.t) >= r[0] && day(x.t) <= r[1]).map((x) => {
-      const u = x.cust || {};
-      return { id: x.id, d: day(x.t), tm: new Date(x.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), n: u.n || "", a: u.a || "", c: u.c || "",
-        it: x.lines.map((l) => l.name + " ×" + l.qty).join("; "), vd: !!x.void, ra: rtAmt(x), orig: x.total, pay: x.pay,
-        ref: x.ref && x.pay !== "Cash" && x.pay !== "Credit" ? x.ref : "", tot: x.void ? 0 : x.total - rtAmt(x) };
-    }).filter((x) => (!CI.o || x.n) && (!ql || [x.d, x.id, x.n, x.a, x.c, x.it, x.pay, x.ref].join(" ").toLowerCase().includes(ql)))
-      .sort((a, b) => b.id.localeCompare(a.id));
+    const query = filters.query.trim().toLowerCase();
+    return mine.filter((sale) => {
+      const saleDay = day(sale.t);
+      if (filters.from && saleDay < filters.from) return false;
+      if (filters.to && saleDay > filters.to) return false;
+      if (filters.payment && sale.pay !== filters.payment) return false;
+      if (filters.cashier && sale.cashier !== filters.cashier) return false;
+      if (filters.status === "void" && !sale.void) return false;
+      if (filters.status === "ret" && (!rtAmt(sale) || sale.void)) return false;
+      if (filters.status === "ok" && sale.void) return false;
+      if (filters.named && !sale.cust?.n) return false;
+      if (query && ![
+        sale.id, sale.cust?.n || "", sale.cust?.a || "", sale.cust?.c || "",
+        sale.ref || "", sale.pay, ...sale.lines.map((line) => line.name + " " + (line.sn || "")),
+      ].join(" ").toLowerCase().includes(query)) return false;
+      return true;
+    }).map((sale) => {
+      const customer = sale.cust || {};
+      const returned = rtAmt(sale);
+      return {
+        id: sale.id, d: day(sale.t), tm: new Date(sale.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        n: customer.n || "", a: customer.a || "", c: customer.c || "",
+        it: sale.lines.map((line) => line.name + " ×" + line.qty).join("; "),
+        vd: !!sale.void, ra: returned, orig: sale.total, pay: sale.pay,
+        ref: sale.ref && sale.pay !== "Cash" && sale.pay !== "Credit" ? sale.ref : "",
+        tot: sale.void ? 0 : sale.total - returned, sale,
+      };
+    }).sort((a, b) => b.sale.t - a.sale.t || b.id.localeCompare(a.id));
   };
   const L = list();
   const pageCount = Math.max(1, Math.ceil(L.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
-  const visibleClients = L.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const visibleSales = L.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const gross = L.reduce((sum, row) => sum + (row.vd ? 0 : row.tot), 0);
+
   const csv = () => {
-    const q = (v: unknown) => '"' + String(v).replace(/"/g, '""') + '"';
+    const quote = (value: unknown) => {
+      let text = String(value ?? "");
+      if (/^[=+\-@]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
     const rows = [["Date Purchased", "Invoice No.", "Client Name", "Address", "Contact No.", "Item Purchased", "Mode of Payment", "Total", "Status"]]
-      .concat(L.map((x) => [x.d, x.id, x.n, x.a, x.c, x.it, x.pay, String(x.tot), x.vd ? "VOID" : x.ra ? "Returned " + x.ra : ""]));
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((r) => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
-    a.download = "client-information-" + today() + ".csv"; a.click(); toast("CSV exported");
+      .concat(L.map((row) => [
+        row.d, row.id, row.n, row.a, row.c, row.it, row.pay, String(row.tot),
+        row.vd ? "VOID" : row.ra ? "Returned " + row.ra : "Completed",
+      ]));
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((row) => row.map(quote).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    link.download = "sales-history-" + today() + ".csv";
+    link.click();
+    URL.revokeObjectURL(link.href);
+    toast("CSV exported");
   };
+  const voidSale = (sale: Sale) => {
+    if ((sale.rets || []).length) return toast("This sale already has returns - it cannot be voided");
+    modal(<VoidModal id={sale.id} />);
+  };
+
   const dash = <small>—</small>;
-  const renderRows = (rows: typeof L, actions: boolean) => rows.map((x) => (
-    <TableRow key={x.id}>
-      <TableCell className="whitespace-nowrap">{x.d}<br /><small className="text-muted-foreground">{x.tm}</small></TableCell>
-      <TableCell className="font-mono text-xs">{x.id}</TableCell><TableCell>{x.n ? <b>{x.n}</b> : dash}</TableCell>
-      <TableCell className="min-w-40">{x.a || dash}</TableCell><TableCell>{x.c || dash}</TableCell>
-      <TableCell className="min-w-48">{x.it.split("; ").map((item, i) => <span key={i}>{i > 0 && <br />}{item}</span>)}</TableCell>
-      <TableCell>{x.pay}{x.ref && <><br /><small className="text-muted-foreground">Ref: {x.ref}</small></>}</TableCell>
-      <TableCell className="text-right tabular-nums">{x.vd ? <><b className="text-destructive">VOID</b><br /><small>{m2(x.orig)}</small></> : <>{m2(x.tot)}{x.ra ? <><br /><small>after return {m2(x.ra)}</small></> : null}</>}</TableCell>
-      {actions && <TableCell className="whitespace-nowrap print:hidden"><Button variant="outline" size="sm" onClick={() => receipt(x.id)}>Receipt</Button>{" "}<Button variant="outline" size="sm" onClick={() => letter(x.id)}>Letter</Button></TableCell>}
+  const renderRows = (rows: typeof L, actions: boolean) => rows.map((row) => (
+    <TableRow key={row.id}>
+      <TableCell className="whitespace-nowrap">{row.d}<br /><small className="text-muted-foreground">{row.tm}</small></TableCell>
+      <TableCell className="font-mono text-xs">{row.id}</TableCell>
+      <TableCell>{row.n ? <b>{row.n}</b> : dash}</TableCell>
+      <TableCell className="min-w-40">{row.a || dash}</TableCell>
+      <TableCell>{row.c || dash}</TableCell>
+      <TableCell className="min-w-48">{row.it.split("; ").map((item, i) => <span key={i}>{i > 0 && <br />}{item}</span>)}</TableCell>
+      <TableCell>{row.pay}{row.ref && <><br /><small className="text-muted-foreground">Ref: {row.ref}</small></>}</TableCell>
+      <TableCell className="text-right tabular-nums">{row.vd ? <span className="text-muted-foreground">{m2(row.orig)}</span> : <>{m2(row.tot)}{row.ra ? <><br /><small>after return {m2(row.ra)}</small></> : null}</>}</TableCell>
+      <TableCell>
+        {row.vd ? <span className="font-medium text-destructive">Voided</span> : row.ra ? <span className="font-medium text-destructive">Returned</span> : <span className="font-medium text-[var(--ok)]">Completed</span>}
+      </TableCell>
+      {actions && (
+        <TableCell className="whitespace-nowrap print:hidden">
+          <div className="flex flex-wrap gap-1">
+            <Button variant="outline" size="sm" onClick={() => receipt(row.id)}>Receipt</Button>
+            <Button variant="outline" size="sm" onClick={() => letter(row.id)}>Letter</Button>
+            {!row.sale.void && <Button variant="destructive" size="sm" onClick={() => voidSale(row.sale)}>Void</Button>}
+          </div>
+        </TableCell>
+      )}
     </TableRow>
   ));
+
   return (
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><CardTitle>Client information</CardTitle><CardDescription>Client details collected from sales and receipts.</CardDescription></div>
-          <div className="text-right text-sm"><b>{L.length}</b> records · <b>{m2(L.reduce((a, x) => a + x.tot, 0))}</b></div>
+          <div><CardTitle>Sales history</CardTitle><CardDescription>Transactions, client details, addresses, contacts, returns, and voids.</CardDescription></div>
+          <div className="text-right text-sm"><b>{L.length}</b> records · <b>{m2(gross)}</b></div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5"><label htmlFor="client-search" className="text-sm font-medium">Search clients, invoices or items</label><Input id="client-search" placeholder="Search…" value={CI.q} onChange={(e) => { setPage(1); setCI({ ...CI, q: e.target.value }); }} /></div>
-          <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={CI.o} onChange={(e) => { setPage(1); setCI({ ...CI, o: e.target.checked }); }} />Named clients only</label>
+        <div className="rounded-lg border bg-muted/30 p-4 print:hidden">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div><p className="font-medium">Filter sales</p><p className="text-sm text-muted-foreground">Narrow transaction history by status, date, cashier, payment, or search.</p></div>
+            <Button variant="ghost" size="sm" onClick={clearFilters}><RotateCcw aria-hidden="true" />Clear filters</Button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[["", "All records"], ["ok", "Sales only"], ["void", "Voided"], ["ret", "Returned"]].map(([value, label]) =>
+              <Button key={value} variant={filters.status === value ? "default" : "outline"} size="sm" onClick={() => updateFilter("status", value as Status)}>{label}</Button>)}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => setPeriod("d")}>Today</Button>
+            <Button variant="outline" size="sm" onClick={() => setPeriod("w")}>This week</Button>
+            <Button variant="outline" size="sm" onClick={() => setPeriod("m")}>This month</Button>
+            <Button variant="outline" size="sm" onClick={() => setPeriod("a")}>All dates</Button>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="space-y-1.5"><label htmlFor="history-from" className="text-sm font-medium">From</label><Input id="history-from" type="date" value={filters.from} onChange={(e) => updateFilter("from", e.target.value)} /></div>
+            <div className="space-y-1.5"><label htmlFor="history-to" className="text-sm font-medium">To</label><Input id="history-to" type="date" value={filters.to} onChange={(e) => updateFilter("to", e.target.value)} /></div>
+            <div className="space-y-1.5"><label htmlFor="history-payment" className="text-sm font-medium">Payment method</label><Select id="history-payment" value={filters.payment} onChange={(e) => updateFilter("payment", e.target.value)}><option value="">All methods</option>{payments.map((value) => <option key={value}>{value}</option>)}</Select></div>
+            {admin() && <div className="space-y-1.5"><label htmlFor="history-cashier" className="text-sm font-medium">Cashier</label><Select id="history-cashier" value={filters.cashier} onChange={(e) => updateFilter("cashier", e.target.value)}><option value="">All cashiers</option>{cashiers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select></div>}
+            <div className="space-y-1.5 sm:col-span-2"><label htmlFor="history-search" className="text-sm font-medium">Search invoice, client, address, contact, or item</label><Input id="history-search" value={filters.query} onChange={(e) => updateFilter("query", e.target.value)} placeholder="Search sales history…" /></div>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Button variant={filters.named ? "default" : "outline"} size="sm" onClick={() => updateFilter("named", !filters.named)}><UserRoundCheck aria-hidden="true" />Named clients only</Button>
+            <span className="flex-1" />
+            <Button variant="outline" size="sm" onClick={csv}><Download aria-hidden="true" />Export CSV</Button>
+            <Button variant="outline" size="sm" onClick={() => { pgStyle("L"); window.print(); }}><Printer aria-hidden="true" />Print</Button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
-          {([["a", "All"], ["w", "Weekly"], ["m", "Monthly"], ["y", "Yearly"]] as [P, string][]).map((x) => <Button key={x[0]} variant={CI.p === x[0] ? "default" : "outline"} onClick={() => setP(x[0])}>{x[1]}</Button>)}
-          {CI.p !== "a" && <><Button variant="outline" onClick={() => shiftP(-1)}>◀ Previous</Button><Button variant="outline" onClick={() => shiftP(1)}>Next ▶</Button></>}
-          <span className="flex-1" />
-          <Button variant="outline" onClick={csv}>⬇ Export CSV</Button><Button variant="outline" onClick={() => { pgStyle("L"); window.print(); }}>🖨️ Print</Button>
-        </div>
+
         <div className="flex items-center gap-3 rounded-lg bg-muted/50 p-3 print:justify-center print:bg-transparent">
           <LogoImg h={42} className="max-w-24 object-contain print:hidden" />
-          <div className="min-w-0"><p className="font-semibold">{S.co.name} – Client Information{CI.p === "w" ? " (Weekly)" : CI.p === "m" ? " (Monthly)" : CI.p === "y" ? " (Yearly)" : ""}</p><p className="text-sm text-muted-foreground">{label()} · {L.length} record(s) · {m2(L.reduce((a, x) => a + x.tot, 0))}</p></div>
+          <div className="min-w-0"><p className="font-semibold">{S.co.name} – Sales History</p><p className="text-sm text-muted-foreground">{L.length} record(s) · {m2(gross)}</p></div>
         </div>
         <div className="print:hidden">
           <Table>
-            <TableHeader><TableRow><TableHead>Date purchased</TableHead><TableHead>Invoice no.</TableHead><TableHead>Client</TableHead><TableHead>Address</TableHead><TableHead>Contact</TableHead><TableHead>Items purchased</TableHead><TableHead>Payment</TableHead><TableHead className="text-right">Total</TableHead><TableHead className="w-28" /></TableRow></TableHeader>
-            <TableBody>{renderRows(visibleClients, true)}{!L.length && <TableRow><TableCell colSpan={9} className="h-24 text-center text-muted-foreground">No records found.</TableCell></TableRow>}</TableBody>
+            <TableHeader><TableRow><TableHead>Date purchased</TableHead><TableHead>Invoice no.</TableHead><TableHead>Client</TableHead><TableHead>Address</TableHead><TableHead>Contact</TableHead><TableHead>Items purchased</TableHead><TableHead>Payment</TableHead><TableHead className="text-right">Total</TableHead><TableHead>Status</TableHead><TableHead className="w-44" /></TableRow></TableHeader>
+            <TableBody>{renderRows(visibleSales, true)}{!L.length && <TableRow><TableCell colSpan={10} className="h-24 text-center text-muted-foreground">No records found.</TableCell></TableRow>}</TableBody>
           </Table>
           <Pagination page={currentPage} pageSize={PAGE_SIZE} total={L.length} onPageChange={setPage} />
         </div>
         <div className="hidden print:block">
           <Table>
-            <TableHeader><TableRow><TableHead>Date purchased</TableHead><TableHead>Invoice no.</TableHead><TableHead>Client</TableHead><TableHead>Address</TableHead><TableHead>Contact</TableHead><TableHead>Items purchased</TableHead><TableHead>Payment</TableHead><TableHead className="text-right">Total</TableHead></TableRow></TableHeader>
-            <TableBody>{renderRows(L, false)}{!L.length && <TableRow><TableCell colSpan={8}>No records found</TableCell></TableRow>}</TableBody>
+            <TableHeader><TableRow><TableHead>Date purchased</TableHead><TableHead>Invoice no.</TableHead><TableHead>Client</TableHead><TableHead>Address</TableHead><TableHead>Contact</TableHead><TableHead>Items purchased</TableHead><TableHead>Payment</TableHead><TableHead className="text-right">Total</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+            <TableBody>{renderRows(L, false)}{!L.length && <TableRow><TableCell colSpan={9}>No records found</TableCell></TableRow>}</TableBody>
           </Table>
         </div>
       </CardContent>
