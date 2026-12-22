@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { RotateCcw } from "lucide-react";
 import { snap, useApp } from "@/lib/store";
 import { RRS, VRS, m2, rtAmt, rtQty, uniqueId } from "@/lib/utils";
 import type { Sale } from "@/lib/types";
@@ -111,7 +112,7 @@ export function ReturnModal({ id }: { id: string }) {
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={st} onChange={(e) => setSt(e.target.checked)} />Put returned items back in stock</label>
       <p className="text-sm">Refund: <b>{m2(amt)}</b> via {s.pay}</p>
       {box}
-      <div className="flex justify-end gap-2"><Button variant="outline" onClick={closeM}>Cancel</Button><Button onClick={go}>Confirm return</Button></div>
+      <div className="flex justify-end gap-2"><Button variant="outline" onClick={closeM}>Cancel</Button><Button onClick={go}><RotateCcw aria-hidden="true" />Confirm return</Button></div>
     </div>
   );
 }

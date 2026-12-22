@@ -5,7 +5,7 @@ import { useApp } from "@/lib/store";
 import type { Sale } from "@/lib/types";
 import { day, m2, pgStyle, rtAmt, today } from "@/lib/utils";
 import { useReceipt } from "../Receipt";
-import { VoidModal } from "../VoidReturn";
+import { ReturnModal, VoidModal } from "../VoidReturn";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -121,6 +121,10 @@ export default function ClientsView() {
     if ((sale.rets || []).length) return toast("This sale already has returns - it cannot be voided");
     modal(<VoidModal id={sale.id} />);
   };
+  const refundSale = (sale: Sale) => {
+    if (sale.void) return toast("Voided sales cannot be refunded");
+    modal(<ReturnModal id={sale.id} />);
+  };
 
   const dash = <small>—</small>;
   const renderRows = (rows: typeof L, actions: boolean) => rows.map((row) => (
@@ -141,7 +145,12 @@ export default function ClientsView() {
           <div className="flex flex-wrap gap-1">
             <Button variant="outline" size="icon-sm" aria-label={`Print receipt ${row.id}`} title="Print receipt" onClick={() => receipt(row.id)}><Printer aria-hidden="true" /></Button>
             <Button variant="outline" size="icon-sm" aria-label={`Print letter receipt ${row.id}`} title="Print letter receipt" onClick={() => letter(row.id)}><FileText aria-hidden="true" /></Button>
-            {!row.sale.void && <Button variant="destructive" size="icon-sm" aria-label={`Void sale ${row.id}`} title="Void sale" onClick={() => voidSale(row.sale)}><Ban aria-hidden="true" /></Button>}
+            {!row.sale.void && (
+              <span className="inline-flex flex-nowrap gap-1">
+                <Button variant="outline" size="icon-sm" aria-label={`Refund sale ${row.id}`} title="Refund sale" onClick={() => refundSale(row.sale)}><RotateCcw aria-hidden="true" /></Button>
+                <Button variant="destructive" size="icon-sm" aria-label={`Void sale ${row.id}`} title="Void sale" onClick={() => voidSale(row.sale)}><Ban aria-hidden="true" /></Button>
+              </span>
+            )}
           </div>
         </TableCell>
       )}
