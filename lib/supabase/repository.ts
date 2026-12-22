@@ -330,7 +330,11 @@ export async function loadStoreFromSupabase(): Promise<Store> {
   } satisfies Expense));
   const nextStore: Store = {
     ...base, co: company, users: [...userById.values()], items, sales: mappedSales, shifts, exp: expenseRows,
-    eid: expenses.length + 1, seq: mappedSales.length + 1, iid: items.length + 1, sid: mappedSales.length + 1,
+    eid: expenses.length + 1, seq: mappedSales.length + 1, iid: items.length + 1,
+    sid: mappedSales.reduce((next, sale) => {
+      const match = /^S([0-9]+)$/.exec(sale.id);
+      return match ? Math.max(next, Number(match[1]) + 1) : next;
+    }, 1),
     bk: Array.isArray(savedSettings.backups) ? savedSettings.backups as Store["bk"] : [],
     names: Object.fromEntries(items.map((item) => [item.code, item.name])),
     rid: returns.length, gm: savedSettings.gmail as Gmail | undefined,
@@ -624,7 +628,7 @@ export async function processPosSale(input: {
   store: Store; cashier: User; shift: Shift; receiptNumber: string; customer: Cust; lines: Line[];
   discountType: "percent" | "fixed" | null; discountInput: number; paymentMethod: string;
   paymentReference: string; amountPaid: number;
-}): Promise<Store> {
+}): Promise<{ store: Store; receiptNumber: string }> {
   if (!input.cashier.dbId || !input.shift.dbId) throw new Error("The cashier profile or open shift is not synced to Supabase.");
   const items = input.lines.map((line) => {
     const item = input.store.items.find((candidate) => candidate.id === line.id);
@@ -646,7 +650,11 @@ export async function processPosSale(input: {
   });
   if (result.error) throw new Error(result.error.message);
   try {
-    return await loadStoreFromSupabase();
+    if (typeof result.data !== "string") throw new Error("Supabase did not return the recorded sale.");
+    const store = await loadStoreFromSupabase();
+    const sale = store.sales.find((candidate) => candidate.dbId === result.data);
+    if (!sale) throw new Error("The recorded sale was not returned by Supabase.");
+    return { store, receiptNumber: sale.id };
   } catch (error) {
     throw new Error(`Sale ${input.receiptNumber} was recorded, but the latest data could not be loaded. Reload before attempting another checkout. ${error instanceof Error ? error.message : ""}`);
   }

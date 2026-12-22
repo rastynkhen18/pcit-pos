@@ -80,6 +80,45 @@ create table if not exists public.sales (
   created_at timestamptz not null default now()
 );
 
+create sequence if not exists public.sale_receipt_number_seq;
+
+begin;
+lock table public.sales in access exclusive mode;
+
+-- Renumber existing sales from the oldest transaction to the newest.
+-- Temporary values prevent unique-key conflicts while updating receipt numbers.
+update public.sales
+set receipt_number = '__TMP__' || gen_random_uuid()::text;
+
+with ordered_sales as (
+  select
+    id,
+    row_number() over (
+      order by sold_at asc, created_at asc, id asc
+    ) as sequence_number
+  from public.sales
+)
+update public.sales as sales
+set receipt_number =
+  'S' || lpad(ordered_sales.sequence_number::text, 6, '0')
+from ordered_sales
+where sales.id = ordered_sales.id;
+
+select setval(
+  'public.sale_receipt_number_seq',
+  greatest(
+    (select last_value from public.sale_receipt_number_seq),
+    (select coalesce(
+      max(substring(receipt_number from '^S([0-9]+)$')::bigint),
+      0
+    ) from public.sales),
+    1
+  ),
+  (select count(*) > 0 from public.sales)
+    or (select is_called from public.sale_receipt_number_seq)
+);
+commit;
+
 alter table public.shifts add column if not exists cashier_name text;
 update public.shifts as shifts
 set cashier_name = profiles.full_name
@@ -279,6 +318,7 @@ declare
   v_is_service boolean;
   v_line_number integer := 0;
   v_cashier_name text;
+  v_receipt_number text;
 begin
   if p_cashier_id is null or not exists (
     select 1 from public.profiles where id = p_cashier_id
@@ -289,6 +329,7 @@ begin
   if p_receipt_number is null or length(trim(p_receipt_number)) = 0 then
     raise exception 'Receipt number is required';
   end if;
+  v_receipt_number := 'S' || lpad(nextval('public.sale_receipt_number_seq')::text, 6, '0');
   if p_payment_method is null or p_payment_method not in ('Cash', 'GCash', 'Bank Transfer', 'Credit') then
     raise exception 'Unsupported payment method';
   end if;
@@ -407,7 +448,7 @@ begin
     payment_method, payment_reference, amount_paid, change_amount
   )
   values (
-    trim(p_receipt_number), p_cashier_id, v_cashier_name, p_shift_id, v_customer_id,
+    v_receipt_number, p_cashier_id, v_cashier_name, p_shift_id, v_customer_id,
     v_customer_snapshot, v_subtotal, p_discount_type, p_discount_input,
     v_discount, v_total, p_payment_method, nullif(trim(p_payment_reference), ''),
     coalesce(p_amount_paid, 0), v_change

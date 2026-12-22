@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { emptyCust, snap, useApp } from "@/lib/store";
 import { drawerConnected, drwOpen } from "@/lib/drawer";
-import { m2, uniqueId, vatCalc, vr } from "@/lib/utils";
+import { m2, vatCalc, vr } from "@/lib/utils";
 import type { Cust, Line } from "@/lib/types";
 import { processPosSale } from "@/lib/supabase/repository";
 import { Button } from "@/components/ui/button";
@@ -38,16 +38,24 @@ interface SaleSlot {
   pay: string;
   cash: string;
   ref: string;
+  documentNumber: string;
 }
 
-const emptySlot = (): SaleSlot => ({
+const emptySlot = (documentNumber = ""): SaleSlot => ({
   cart: [],
   cust: { n: "", a: "", c: "", t: "", b: "", open: false },
   disc: { t: "p", v: 0 },
   pay: "Cash",
   cash: "",
   ref: "",
+  documentNumber,
 });
+
+const formatDocumentNumber = (sequence: number) => `S${String(sequence).padStart(6, "0")}`;
+const documentSequence = (documentNumber: string) => {
+  const match = /^S([0-9]+)$/.exec(documentNumber);
+  return match ? Number(match[1]) : null;
+};
 
 function EditLine({ id }: { id: number }) {
   const { S, cart, setCart, closeM, toast } = useApp();
@@ -221,7 +229,11 @@ export default function PosView() {
   const [selectedLine, setSelectedLine] = useState<number>(0);
   const [customerOpen, setCustomerOpen] = useState(false);
   const [currentSale, setCurrentSale] = useState(0);
-  const [saleSlots, setSaleSlots] = useState<SaleSlot[]>([emptySlot(), emptySlot(), emptySlot()]);
+  const [saleSlots, setSaleSlots] = useState<SaleSlot[]>(() => [
+    emptySlot(formatDocumentNumber(S.sid)),
+    emptySlot(formatDocumentNumber(S.sid + 1)),
+    emptySlot(formatDocumentNumber(S.sid + 2)),
+  ]);
   const [clock, setClock] = useState(() => new Date());
   const sc = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!matchMedia("(pointer:coarse)").matches) sc.current?.focus(); }, []);
@@ -278,10 +290,10 @@ export default function PosView() {
     const methodType = S.co.pm?.find((item) => item.n === method)?.t || (method === "Cash" ? "cash" : method === "Credit" ? "credit" : "ref");
     if (methodType === "ref" && !ref.trim()) return toast("Enter reference number");
     const cu = { n: cust.n.trim(), a: cust.a.trim(), c: cust.c.trim(), t: cust.t.trim(), b: cust.b.trim() };
-    const receiptNumber = uniqueId("S");
-    let updated: typeof S;
+    const receiptNumber = saleSlots[currentSale].documentNumber;
+    let processed: Awaited<ReturnType<typeof processPosSale>>;
     try {
-      updated = await processPosSale({
+      processed = await processPosSale({
         store: S, cashier: U!, shift: sh, receiptNumber, customer: cu, lines: cart.map((line) => ({ ...line })),
         discountType: disc.t === "p" ? "percent" : "fixed",
         discountInput: disc.t === "p" ? Math.min(Math.max(disc.v, 0), 100) : T.d,
@@ -290,7 +302,8 @@ export default function PosView() {
     } catch (error) {
       return toast(error instanceof Error ? error.message : "Unable to process the sale.");
     }
-    const sale = updated.sales.find((candidate) => candidate.id === receiptNumber);
+    const updated = processed.store;
+    const sale = updated.sales.find((candidate) => candidate.id === processed.receiptNumber);
     if (!sale) return toast("Sale was recorded, but Supabase did not return its receipt. Reload before retrying.");
     adoptStore(updated);
     toast("Sale saved: " + sale.id, "success");
@@ -299,20 +312,42 @@ export default function PosView() {
       await save();
     }
     if (pay === "Cash" && S.co.drw && drawerConnected()) drwOpen(toast);
-    clearAll(); setDisc({ t: "p", v: 0 }); setQ(""); setTn(""); setRf(""); rerender();
+    clearAll(processed.receiptNumber); setDisc({ t: "p", v: 0 }); setQ(""); setTn(""); setRf(""); rerender();
     receipt(sale.id);
   };
 
   const cd = (k: keyof typeof cust, v: string) => setCust({ ...cust, [k]: v });
-  const clearAll = () => {
+  const clearAll = (completedDocumentNumber?: string) => {
     setCart([]); setCust(emptyCust()); setSelectedLine(0); setDisc({ t: "p", v: 0 }); setPay("Cash"); setTn(""); setRf("");
     setCustomerOpen(false);
-    setSaleSlots((slots) => slots.map((slot, index) => index === currentSale ? emptySlot() : slot));
+    setSaleSlots((slots) => {
+      const currentSlot = slots[currentSale];
+      const completedSequence = completedDocumentNumber ? documentSequence(completedDocumentNumber) : null;
+      const currentSequence = documentSequence(currentSlot.documentNumber);
+      if (completedSequence == null || currentSequence == null) {
+        return slots.map((slot, index) => index === currentSale ? emptySlot(slot.documentNumber) : slot);
+      }
+      let nextSequence = completedSequence + 1;
+      const updated = slots.map((slot, index) => {
+        if (index === currentSale) return emptySlot();
+        if (completedSequence !== currentSequence) {
+          const documentNumber = formatDocumentNumber(nextSequence++);
+          return { ...slot, documentNumber };
+        }
+        return slot;
+      });
+      updated[currentSale] = emptySlot(formatDocumentNumber(
+        completedSequence === currentSequence
+          ? Math.max(...slots.map((slot) => documentSequence(slot.documentNumber) || 0)) + 1
+          : nextSequence,
+      ));
+      return updated;
+    });
   };
   const switchSale = (nextSale: number) => {
     if (nextSale === currentSale) return;
     const updated = saleSlots.map((slot, index) => index === currentSale
-      ? { cart: [...cart], cust: { ...cust, open: customerOpen }, disc: { ...disc }, pay, cash: tn, ref: rf }
+      ? { ...slot, cart: [...cart], cust: { ...cust, open: customerOpen }, disc: { ...disc }, pay, cash: tn, ref: rf }
       : slot);
     const target = updated[nextSale];
     setSaleSlots(updated);
@@ -430,7 +465,7 @@ export default function PosView() {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   });
   const n = cart.reduce((sum, line) => sum + line.qty, 0);
-  const documentNumber = `S${String(S.sid).padStart(6, "0")}`;
+  const documentNumber = saleSlots[currentSale]?.documentNumber || formatDocumentNumber(S.sid);
   const search = q.trim();
   const searchMatches = search
     ? S.items.filter((item) =>
@@ -520,7 +555,7 @@ export default function PosView() {
           </div>
         </div>
         <div className="grid min-h-0 grid-cols-2 grid-rows-6 gap-2 max-[720px]:h-auto max-[720px]:grid-cols-4 max-[720px]:grid-rows-none max-[720px]:auto-rows-[68px] max-[420px]:grid-cols-3">
-          <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={clearAll} title="New Sale"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F1</em><span><Plus className="size-5" /></span>New Sale</Button>
+          <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => clearAll()} title="New Sale"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F1</em><span><Plus className="size-5" /></span>New Sale</Button>
           <Button className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={payNow} title="Pay"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-primary-foreground/70 max-[720px]:hidden">F2</em><span><ShoppingCart className="size-5" /></span>Pay</Button>
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={reprint} title="Reprint Receipt"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F3</em><span><Printer className="size-5" /></span>Reprint Receipt</Button>
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={removeSelected} title="Delete Item"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F4</em><span><Trash2 className="size-5" /></span>Delete Item</Button>
