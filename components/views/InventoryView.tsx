@@ -46,7 +46,7 @@ function LabelModal({ name, price, code }: { name: string; price: number; code: 
 }
 
 function CategoryModal() {
-  const { S, save, refresh, rerender, toast, closeM, confirm } = useApp();
+  const { S, save, refresh, adoptStore, rerender, toast, closeM, confirm } = useApp();
   const [name, setName] = useState("");
   const [editCategory, setEditCategory] = useState<string | null>(null);
 
@@ -75,6 +75,7 @@ function CategoryModal() {
     }
     if (!(await save())) { await refresh(); return; }
     const wasEditing = Boolean(editCategory);
+    adoptStore(S);
     resetForm(); rerender(); toast(wasEditing ? "Category updated" : "Category added");
   };
 
@@ -85,6 +86,7 @@ function CategoryModal() {
     S.items.forEach((i) => { if (i.cat === category) i.cat = ""; });
     if (!(await save())) { await refresh(); return; }
     if (editCategory === category) resetForm();
+    adoptStore(S);
     rerender(); toast("Category deleted");
   };
 
@@ -116,7 +118,7 @@ function CategoryModal() {
 }
 
 function ItemModal({ item }: { item?: Item }) {
-  const { S, save, refresh, rerender, toast, modal, closeM } = useApp();
+  const { S, save, refresh, adoptStore, rerender, toast, modal, closeM } = useApp();
   const [f, setF] = useState<Form>(item ? fromItem(item) : blank());
   const [img, setImg] = useState(item?.img || "");
   const lastLookup = useRef("");
@@ -130,8 +132,14 @@ function ItemModal({ item }: { item?: Item }) {
     if (S.items.some((x) => x.code === o.code && x.id !== item?.id)) return toast("Barcode already used");
     S.names[o.code] = o.name; lastLookup.current = "";
     if (item) Object.assign(S.items.find((x) => x.id === item.id)!, o); else S.items.push({ id: uniqueNumericId(), ...o });
-    if (!(await save())) { await refresh(); return; }
-    closeM(); rerender(); toast(item ? "Item updated" : "Item saved");
+    adoptStore(S);
+    closeM();
+    rerender();
+    toast(item ? "Updating item…" : "Saving item…");
+    void save().then(async (saved) => {
+      if (saved) toast(item ? "Item updated" : "Item saved", "success");
+      else await refresh();
+    });
   };
 
   /** barcode scan -> fills the name from memory, or Open Food Facts when online */
@@ -153,11 +161,6 @@ function ItemModal({ item }: { item?: Item }) {
     } catch { toast("Name lookup unavailable – type it manually"); return; }
     toast("Name not found – type it once, it is remembered next scan");
   };
-  const printForm = () => {
-    if (!f.code.trim()) return toast("Generate or scan a barcode first");
-    modal(<LabelModal name={f.name || "Item"} price={+f.price || 0} code={f.code.trim()} />);
-  };
-
   const cats = categoryOrder([...new Set([...CATS, ...(S.cats || []), ...(item?.cat ? [item.cat] : [])])]
     .filter((category) => !(S.deletedCats || []).includes(category)));
 
@@ -177,11 +180,9 @@ function ItemModal({ item }: { item?: Item }) {
         <div className="space-y-1.5 xl:col-span-2"><label htmlFor="item-barcode" className="text-sm font-medium">Barcode (scan, type, or generate)</label><Input id="item-barcode" placeholder="Scan here – name fills automatically" value={f.code} onChange={(e) => { lastLookup.current = ""; set("code", e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); lookup(); } }} onBlur={lookup} /></div>
         <div className="space-y-1.5"><label htmlFor="item-photo" className="text-sm font-medium">Photo (optional)</label><Input id="item-photo" type="file" accept="image/*" className="h-auto min-h-9 file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs" onChange={(e) => { const file = e.target.files?.[0]; if (file) downscale(file, 240, "jpeg", (d) => { setImg(d); toast("Photo ready – press Save item"); }); }} /></div>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => { lastLookup.current = ""; set("code", genBarcode(S.items)); toast("Barcode generated – press Print barcode"); }}><BarcodeIcon aria-hidden="true" />Generate barcode</Button>
-        <Button variant="outline" onClick={printForm}><Printer aria-hidden="true" />Print barcode</Button>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" onClick={() => { lastLookup.current = ""; set("code", genBarcode(S.items)); toast("Barcode generated – press Save item"); }}><BarcodeIcon aria-hidden="true" />Generate barcode</Button>
         <Button onClick={saveItem}><Plus aria-hidden="true" />{item ? "Update item" : "Save item"}</Button>
-        <Button variant="outline" onClick={closeM}>Cancel</Button>
       </div>
     </div>
   );
