@@ -25,7 +25,7 @@ const ensureBadgeCodes = (store: Store) => {
 };
 
 export interface Disc { t: "p" | "m"; v: number }
-export type DateRange = "all" | "today" | "week" | "month";
+export type DateRange = "all" | "today" | "week" | "month" | "year" | "lastYear";
 export interface AppCtx {
   S: Store; U: User | null; V: string; setV: (v: string) => void; loading: boolean; hasSession: boolean; sessionKnown: boolean;
   rerender: () => void; save: () => Promise<boolean>; refresh: () => Promise<Store | null>; toast: (t: string, type?: "success") => void;

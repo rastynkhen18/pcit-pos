@@ -18,16 +18,27 @@ export default function Dashboard() {
   const current = new Date(t + "T12:00:00");
   const weekStart = new Date(current);
   weekStart.setDate(current.getDate() - ((current.getDay() + 6) % 7));
+  const currentYear = current.getFullYear();
+  const lastYear = currentYear - 1;
   const rangeStart = dateRange === "week"
     ? day(weekStart)
     : dateRange === "month"
       ? t.slice(0, 7) + "-01"
+      : dateRange === "year"
+        ? `${currentYear}-01-01`
+        : dateRange === "lastYear"
+          ? `${lastYear}-01-01`
+          : "";
+  const rangeEnd = dateRange === "lastYear"
+    ? `${lastYear}-12-31`
+    : dateRange === "year"
+      ? t
       : "";
   const inRange = (timestamp: number) => {
     const date = day(timestamp);
     if (dateRange === "all") return true;
     if (dateRange === "today") return date === t;
-    return date >= rangeStart && date <= t;
+    return date >= rangeStart && date <= (rangeEnd || t);
   };
   const rtd = (d: string) => RA.filter((r) => day(r.t) === d && inRange(r.t)).reduce((a, r) => a + r.amt, 0);
   const L = S.sales.filter((x) => inRange(x.t) && !x.void);
@@ -39,12 +50,25 @@ export default function Dashboard() {
       ? [...Array(7)].map((_, i) => day(weekStart.getTime() + i * 864e5)).filter((d) => d <= t)
       : dateRange === "month"
         ? [...Array(current.getDate())].map((_, i) => day(new Date(t.slice(0, 7) + "-01T12:00:00").getTime() + i * 864e5))
+        : dateRange === "year" || dateRange === "lastYear"
+          ? [...Array(12)].map((_, i) => `${dateRange === "year" ? currentYear : lastYear}-${String(i + 1).padStart(2, "0")}-01`)
+            .filter((d) => dateRange === "lastYear" || d <= t)
         : [...Array(7)].map((_, i) => day(now - (6 - i) * 864e5));
   const D = chartDates.map((d) => {
-    return [d.slice(5), Math.max(0, sum(S.sales.filter((x) => day(x.t) === d && !x.void)) - rtd(d))] as const;
+    const isYearRange = dateRange === "year" || dateRange === "lastYear";
+    const matchesChartDate = (timestamp: number) => isYearRange
+      ? day(timestamp).slice(0, 7) === d.slice(0, 7)
+      : day(timestamp) === d;
+    const returnsTotal = isYearRange
+      ? RA.filter((r) => matchesChartDate(r.t)).reduce((a, r) => a + r.amt, 0)
+      : rtd(d);
+    const label = isYearRange
+      ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(d.slice(5, 7)) - 1]
+      : d.slice(5);
+    return [label, Math.max(0, sum(S.sales.filter((x) => matchesChartDate(x.t) && !x.void)) - returnsTotal)] as const;
   });
   const mx = Math.max(1, ...D.map((x) => x[1]));
-  const ts = sum(L) - rtd(t);
+  const ts = sum(L) - filteredReturns.reduce((total, ret) => total + ret.amt, 0);
   const E = S.exp, es = (a: { amt: number }[]) => a.reduce((n, x) => n + x.amt, 0);
   const te = es(E.filter((x) => inRange(x.t)));
   const bycat = EXC.map((c) => [c, es(E.filter((x) => inRange(x.t) && x.cat === c))] as const).filter((x) => x[1] > 0);
@@ -66,8 +90,9 @@ export default function Dashboard() {
   const topProducts = [...productTotals.values()].filter((product) => product.qty > 0).sort((a, b) => b.amount - a.amount).slice(0, 5);
 
   const reset = (c = xd.c) => setXd({ d: "", c, s: "", a: "" });
-  const rangeLabel = dateRange === "all" ? "All" : dateRange === "today" ? "Today" : dateRange === "week" ? "This week" : "This month";
-  const salesLabel = dateRange === "all" ? "All sales" : dateRange === "today" ? "Today’s sales" : dateRange === "week" ? "This week’s sales" : "This month’s sales";
+  const rangeLabel = dateRange === "all" ? "All" : dateRange === "today" ? "Today" : dateRange === "week" ? "This week" : dateRange === "month" ? "This month" : dateRange === "year" ? "This year" : "Last year";
+  const salesLabel = dateRange === "all" ? "All sales" : dateRange === "today" ? "Today’s sales" : dateRange === "week" ? "This week’s sales" : dateRange === "month" ? "This month’s sales" : dateRange === "year" ? "This year’s sales" : "Last year’s sales";
+  const chartDescription = dateRange === "year" || dateRange === "lastYear" ? "Net sales by month after returns" : "Net sales by day after returns";
   const addExp = async () => {
     const a = +xd.a, ds = xd.s.trim();
     if (!ds) return toast("Enter expense description");
@@ -104,13 +129,13 @@ export default function Dashboard() {
         <Card>
           <CardHeader className="flex-row items-start justify-between gap-3">
             <div>
-              <CardTitle>Last 7 days</CardTitle>
-              <CardDescription>Net sales by day after returns</CardDescription>
+              <CardTitle>{rangeLabel}</CardTitle>
+              <CardDescription>{chartDescription}</CardDescription>
             </div>
             <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">Daily sales</span>
           </CardHeader>
           <CardContent>
-            <div className="flex h-56 items-end gap-3 border-b border-border pb-2 max-sm:gap-1.5" role="img" aria-label="Net sales for the last seven days">
+            <div className="flex h-56 items-end gap-3 border-b border-border pb-2 max-sm:gap-1.5" role="img" aria-label={`Net sales for ${rangeLabel.toLowerCase()}`}>
               {D.map(([date, amount]) => (
                 <div key={date} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
                   <span className="text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 max-sm:hidden">{m2(amount)}</span>

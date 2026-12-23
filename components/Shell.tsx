@@ -195,6 +195,8 @@ export default function Shell() {
               <option value="today">Today</option>
               <option value="week">This week</option>
               <option value="month">This month</option>
+              <option value="year">This year</option>
+              <option value="lastYear">Last year</option>
             </Select>
             <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           </div>
