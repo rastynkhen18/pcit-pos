@@ -227,6 +227,8 @@ export default function PosView() {
   const { receipt } = useReceipt();
   const [q, setQ] = useState(""), [tn, setTn] = useState(""), [rf, setRf] = useState("");
   const [selectedLine, setSelectedLine] = useState<number>(0);
+  const [draggedLineId, setDraggedLineId] = useState(0);
+  const [dropLineId, setDropLineId] = useState(0);
   const [customerOpen, setCustomerOpen] = useState(false);
   const [currentSale, setCurrentSale] = useState(0);
   const [saleSlots, setSaleSlots] = useState<SaleSlot[]>(() => [
@@ -237,6 +239,17 @@ export default function PosView() {
   const [clock, setClock] = useState(() => new Date());
   const sc = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!matchMedia("(pointer:coarse)").matches) sc.current?.focus(); }, []);
+
+  const reorderCart = (draggedId: number, targetId: number) => {
+    if (draggedId === targetId) return;
+    const fromIndex = cart.findIndex((line) => line.id === draggedId);
+    const targetIndex = cart.findIndex((line) => line.id === targetId);
+    if (fromIndex < 0 || targetIndex < 0) return;
+    const next = [...cart];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(fromIndex < targetIndex ? targetIndex - 1 : targetIndex, 0, moved);
+    setCart(next);
+  };
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 1000);
     return () => window.clearInterval(timer);
@@ -536,7 +549,7 @@ export default function PosView() {
             <table>
               <thead><tr><th>ITEM ID</th><th>DESCRIPTION</th><th>QUANTITY</th><th>PRICE</th><th>TAX</th><th>TOTAL</th><th /></tr></thead>
               <tbody>{cart.map((line) => (
-                <tr key={line.id} data-id={line.id} className={`cursor-pointer ${selectedLine === line.id ? "bg-primary/10" : ""} hover:bg-accent/70`} onClick={() => setSelectedLine(selectedLine === line.id ? 0 : line.id)}>
+                <tr key={line.id} data-id={line.id} draggable className={`cursor-pointer ${selectedLine === line.id ? "bg-primary/10" : ""} ${draggedLineId === line.id ? "opacity-50" : ""} ${dropLineId === line.id && draggedLineId !== line.id ? "border-t-2 border-t-primary" : ""} hover:bg-accent/70`} onClick={() => setSelectedLine(selectedLine === line.id ? 0 : line.id)} onDragStart={(e) => { if ((e.target as HTMLElement).closest("button")) { e.preventDefault(); return; } e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(line.id)); setDraggedLineId(line.id); setDropLineId(0); }} onDragEnd={() => { setDraggedLineId(0); setDropLineId(0); }} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDropLineId(line.id); }} onDrop={(e) => { e.preventDefault(); const draggedId = Number(e.dataTransfer.getData("text/plain")); reorderCart(draggedId, line.id); setDraggedLineId(0); setDropLineId(0); }}>
                   <td>{itemCode(line.id)}</td>
                   <td>{line.name}{line.op != null && line.op !== line.price ? <><br /><small>list {m2(line.op)}</small></> : null}</td>
                   <td style={{ whiteSpace: "nowrap", textAlign: "left" }}>
@@ -545,8 +558,10 @@ export default function PosView() {
                   </td>
                   <td style={{ textAlign: "left" }}>{m2(line.price)}</td><td>{line.tx || "T"}</td><td style={{ textAlign: "left" }}><b>{m2(line.price * line.qty)}</b></td>
                   <td style={{ whiteSpace: "nowrap" }}>
-                    <Button variant="destructive" size="icon-sm" onClick={(e) => { e.stopPropagation(); setCart(cart.filter((item) => item.id !== line.id)); if (selectedLine === line.id) setSelectedLine(0); }} title="Remove item" aria-label={`Remove ${line.name}`}><X /></Button>
-                    {" "}{isSvc(S, line) && <Button variant="outline" size="icon-sm" onClick={(e) => { e.stopPropagation(); modal(<EditLine id={line.id} />); }} title="Edit service" aria-label={`Edit ${line.name}`}><Pencil /></Button>}
+                    <div className="inline-flex items-center gap-2">
+                      <Button variant="destructive" size="icon-sm" onClick={(e) => { e.stopPropagation(); setCart(cart.filter((item) => item.id !== line.id)); if (selectedLine === line.id) setSelectedLine(0); }} title="Remove item" aria-label={`Remove ${line.name}`}><X /></Button>
+                      {isSvc(S, line) && <Button variant="outline" size="icon-sm" onClick={(e) => { e.stopPropagation(); modal(<EditLine id={line.id} />); }} title="Edit service" aria-label={`Edit ${line.name}`}><Pencil /></Button>}
+                    </div>
                   </td>
                 </tr>
               ))}</tbody>
