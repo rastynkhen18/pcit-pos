@@ -24,7 +24,6 @@ import {
   WalletCards,
   Clock3,
   Pencil,
-  RotateCcw,
   X,
 } from "lucide-react";
 import { useReceipt } from "../Receipt";
@@ -555,7 +554,7 @@ export default function PosView() {
             {!cart.length && <div className="flex min-h-[220px] flex-col items-center justify-center gap-1.5 text-center text-muted-foreground max-[720px]:min-h-40"><div className="mb-1 grid size-14 place-items-center rounded-[18px] bg-muted text-2xl">📷</div><b className="text-base text-foreground">Ready to scan</b><small>Scanned items will appear here</small></div>}
           </div>
         </div>
-        <div className="grid min-h-0 grid-cols-2 grid-rows-7 gap-2 max-[720px]:h-auto max-[720px]:grid-cols-4 max-[720px]:grid-rows-none max-[720px]:auto-rows-[68px] max-[420px]:grid-cols-3">
+        <div className="grid min-h-0 grid-cols-2 grid-rows-6 gap-2 max-[720px]:h-auto max-[720px]:grid-cols-4 max-[720px]:grid-rows-none max-[720px]:auto-rows-[68px] max-[420px]:grid-cols-3">
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => clearAll()} title="New Sale"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F1</em><span><Plus className="size-5" /></span>New Sale</Button>
           <Button className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={payNow} title="Pay"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-primary-foreground/70 max-[720px]:hidden">F2</em><span><ShoppingCart className="size-5" /></span>Pay</Button>
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={reprint} title="Reprint Receipt"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F3</em><span><Printer className="size-5" /></span>Reprint Receipt</Button>
@@ -568,7 +567,6 @@ export default function PosView() {
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => modal(<BrowseModal />)} title="Browse Items"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F10</em><span><LayoutGrid className="size-5" /></span>Browse Items</Button>
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => drwOpen(toast)} title="Open Drawer"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F11</em><span><Banknote className="size-5" /></span>Open Drawer</Button>
           <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => setV("shift")} title="Shift"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F12</em><span><Clock3 className="size-5" /></span>Shift</Button>
-          <Button variant="outline" className="relative flex min-h-0 h-auto flex-col gap-1.5 whitespace-normal rounded-xl border-border bg-card px-2 py-2 text-xs font-medium max-[720px]:text-[0.68rem] max-[420px]:min-h-[62px]" onClick={() => setV("sales")} title="Refund / Return"><em className="absolute left-2 top-1.5 text-[0.62rem] not-italic text-muted-foreground max-[720px]:hidden">F13</em><span><RotateCcw className="size-5" /></span>Refund</Button>
         </div>
       </div>
       <div className="flex min-h-12 items-center justify-between gap-x-5 gap-y-2 border-t border-border bg-card px-4 py-2 text-xs text-muted-foreground max-[720px]:px-3 max-[720px]:[&>div:last-child]:hidden">

@@ -26,6 +26,7 @@ interface Filters {
   named: boolean;
 }
 type SalesPanel = "history" | "reports";
+type Period = "d" | "w" | "m" | "a";
 
 export default function SalesView() {
   const { S, U, admin, modal, toast } = useApp();
@@ -35,6 +36,7 @@ export default function SalesView() {
   });
   const [page, setPage] = useState(1);
   const [panel, setPanel] = useState<SalesPanel>("history");
+  const [selectedPeriod, setSelectedPeriod] = useState<Period | "">("a");
   const panels = [
     { id: "history" as const, label: "Sales history", icon: ReceiptText, description: "Transactions, client details, voids, and CSV exports" },
     { id: "reports" as const, label: "Reports", icon: BarChart3, description: "Sales summaries, print, and CSV reports" },
@@ -46,10 +48,12 @@ export default function SalesView() {
 
   const updateFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
     setPage(1);
+    if (key === "from" || key === "to") setSelectedPeriod("");
     setFilters((current) => ({ ...current, [key]: value }));
   };
-  const setPeriod = (period: "d" | "w" | "m" | "a") => {
+  const setPeriod = (period: Period) => {
     setPage(1);
+    setSelectedPeriod(period);
     const now = new Date();
     if (period === "a") {
       setFilters((current) => ({ ...current, from: "", to: "" }));
@@ -67,6 +71,7 @@ export default function SalesView() {
   };
   const clearFilters = () => {
     setPage(1);
+    setSelectedPeriod("a");
     setFilters({ status: "", from: "", to: "", payment: "", cashier: "", query: "", named: false });
   };
 
@@ -209,10 +214,10 @@ export default function SalesView() {
               <Button key={value} variant={filters.status === value ? "default" : "outline"} size="sm" onClick={() => updateFilter("status", value as Status)}>{label}</Button>)}
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => setPeriod("d")}>Today</Button>
-            <Button variant="outline" size="sm" onClick={() => setPeriod("w")}>This week</Button>
-            <Button variant="outline" size="sm" onClick={() => setPeriod("m")}>This month</Button>
-            <Button variant="outline" size="sm" onClick={() => setPeriod("a")}>All dates</Button>
+            <Button variant={selectedPeriod === "a" ? "default" : "outline"} size="sm" onClick={() => setPeriod("a")}>All dates</Button>
+            <Button variant={selectedPeriod === "d" ? "default" : "outline"} size="sm" onClick={() => setPeriod("d")}>Today</Button>
+            <Button variant={selectedPeriod === "w" ? "default" : "outline"} size="sm" onClick={() => setPeriod("w")}>This week</Button>
+            <Button variant={selectedPeriod === "m" ? "default" : "outline"} size="sm" onClick={() => setPeriod("m")}>This month</Button>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <div className="space-y-1.5"><label htmlFor="history-from" className="text-sm font-medium">From</label><Input id="history-from" type="date" value={filters.from} onChange={(e) => updateFilter("from", e.target.value)} /></div>
@@ -225,7 +230,7 @@ export default function SalesView() {
             <Button variant={filters.named ? "default" : "outline"} size="sm" onClick={() => updateFilter("named", !filters.named)}><UserRoundCheck aria-hidden="true" />Named clients only</Button>
             <span className="flex-1" />
             <Button variant="outline" size="sm" onClick={csv}><Download aria-hidden="true" />Export CSV</Button>
-            <Button variant="outline" size="sm" onClick={() => { pgStyle("L"); window.print(); }}><Printer aria-hidden="true" />Print</Button>
+            <Button size="sm" onClick={() => { pgStyle("L"); window.print(); }}><Printer aria-hidden="true" />Print</Button>
           </div>
         </div>
 
