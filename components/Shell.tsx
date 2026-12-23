@@ -32,6 +32,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
@@ -65,6 +66,33 @@ const NAV_ICONS = {
   set: Settings,
   bak: Database,
 };
+
+function NavigationItems({ tabs, activeView, setView }: {
+  tabs: [keyof typeof NAV_ICONS, string][];
+  activeView: string;
+  setView: (view: string) => void;
+}) {
+  const { setOpenMobile } = useSidebar();
+
+  return tabs.map((tab) => {
+    const Icon = NAV_ICONS[tab[0]];
+    return (
+      <SidebarMenuItem key={tab[0]}>
+        <SidebarMenuButton
+          isActive={activeView === tab[0]}
+          tooltip={tab[1]}
+          onClick={() => {
+            setView(tab[0]);
+            setOpenMobile(false);
+          }}
+        >
+          <Icon aria-hidden="true" />
+          <span>{tab[1]}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    );
+  });
+}
 
 export default function Shell() {
   const { S, U, V, setV, admin, login, dateRange, setDateRange, globalSearch, setGlobalSearch } = useApp();
@@ -109,17 +137,7 @@ export default function Shell() {
             <SidebarGroup>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {tabs.map((t) => {
-                    const Icon = NAV_ICONS[t[0]];
-                    return (
-                      <SidebarMenuItem key={t[0]}>
-                        <SidebarMenuButton isActive={V === t[0]} tooltip={t[1]} onClick={() => setV(t[0])}>
-                          <Icon aria-hidden="true" />
-                          <span>{t[1]}</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    );
-                  })}
+                  <NavigationItems tabs={tabs} activeView={V} setView={setV} />
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
