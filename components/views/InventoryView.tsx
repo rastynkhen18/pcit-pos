@@ -189,8 +189,9 @@ function ItemModal({ item }: { item?: Item }) {
 }
 
 export default function InventoryView() {
-  const { S, save, refresh, rerender, toast, modal, confirm } = useApp();
-  const [q, setQ] = useState("");
+  const { S, save, refresh, rerender, toast, modal, confirm, globalSearch, setGlobalSearch } = useApp();
+  const q = globalSearch;
+  const setQ = setGlobalSearch;
   const [category, setCategory] = useState("");
   const [page, setPage] = useState(1);
   const [sel, setSel] = useState<Set<number>>(new Set());

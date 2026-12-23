@@ -1,16 +1,18 @@
 "use client";
-import type { ReactElement } from "react";
-import { useApp } from "@/lib/store";
+import { useState, type ReactElement } from "react";
+import { useApp, type DateRange } from "@/lib/store";
 import { toggleFs } from "@/lib/fullscreen";
 import { Button } from "@/components/ui/button";
 import {
   CalendarDays,
+  ChevronDown,
   Clock3,
   Database,
   LayoutDashboard,
   LogOut,
   Package,
   Receipt,
+  Search,
   Settings,
   ShoppingCart,
   Truck,
@@ -32,6 +34,8 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import Dashboard from "./views/Dashboard";
 import PosView from "./views/PosView";
 import ShiftView from "./views/ShiftView";
@@ -63,12 +67,37 @@ const NAV_ICONS = {
 };
 
 export default function Shell() {
-  const { S, U, V, setV, admin, shift, login } = useApp();
+  const { S, U, V, setV, admin, login, dateRange, setDateRange, globalSearch, setGlobalSearch } = useApp();
+  const [searchOpen, setSearchOpen] = useState(false);
   const tabs: [keyof typeof NAV_ICONS, string][] = [["pos", "POS"], ["shift", "Shift"], ["att", "Time & Payroll"], ["sales", "Sales"]];
   if (admin()) tabs.push(["inv", "Inventory"], ["sup", "Suppliers"], ["usr", "Users"], ["set", "Settings"], ["bak", "Backup"]);
   if (admin()) tabs.unshift(["dash", "Dashboard"]);
   const View = VIEWS[tabs.some((t) => t[0] === V) ? V : "pos"];
-  const sh = shift();
+  const initials = U!.n.split(/\s+/).filter(Boolean).slice(0, 2).map((name) => name[0]).join("").toUpperCase();
+  const role = U!.r === "admin" ? "Administrator" : "Cashier";
+  const search = globalSearch.trim().toLowerCase();
+  const searchableSales = admin() ? S.sales : S.sales.filter((sale) => sale.cashier === U!.u);
+  const itemMatches = admin() && search
+    ? S.items.filter((item) => [item.name, item.code, item.cat, item.sn].join(" ").toLowerCase().includes(search)).slice(0, 5)
+    : [];
+  const saleMatches = search
+    ? searchableSales.filter((sale) => [
+      sale.id, sale.cn, sale.cust?.n || "", sale.cust?.a || "", sale.cust?.c || "",
+      sale.ref, sale.pay, ...sale.lines.flatMap((line) => [line.name, line.sn]),
+    ].join(" ").toLowerCase().includes(search)).slice(0, 5)
+    : [];
+  const firstMatch = itemMatches[0] ? { view: "inv" as const, label: itemMatches[0].name } : saleMatches[0] ? { view: "sales" as const, label: saleMatches[0].id } : null;
+  const openResult = (view: "inv" | "sales") => {
+    setV(view);
+    setSearchOpen(false);
+  };
+  const currentDate = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "Asia/Manila",
+  });
   return (
     <TooltipProvider>
       <SidebarProvider className={`w-full bg-background text-foreground ${V === "pos" ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
@@ -107,13 +136,75 @@ export default function Shell() {
           </SidebarFooter>
         </Sidebar>
         <SidebarInset className="min-w-0">
-          <header className="relative z-40 flex min-h-[58px] items-center gap-3 border-b border-border bg-card px-5 py-2.5 text-foreground print:hidden max-[720px]:min-h-12 max-[720px]:px-3">
+          <header className="relative z-40 flex min-h-[64px] items-center gap-3 border-b border-border bg-card px-5 py-2.5 text-foreground print:hidden max-[720px]:min-h-12 max-[720px]:px-3">
           <SidebarTrigger title="Toggle navigation" aria-label="Toggle navigation" />
-          <div className="flex min-w-0 flex-col leading-tight"><b className="text-sm">{(tabs.find((t) => t[0] === V) || [])[1]}</b></div>
+          <div className="flex min-w-0 flex-col leading-tight">
+            <b className="text-sm">{(tabs.find((t) => t[0] === V) || [])[1]}</b>
+            <small className="mt-0.5 truncate text-[11px] text-muted-foreground">{currentDate}</small>
+          </div>
           <span className="flex-1" />
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><i className={`size-2 rounded-full ${sh ? "bg-[var(--ok)] ring-2 ring-[var(--ok)]/15" : "bg-muted-foreground"}`} />{sh ? "Shift open" : "No shift"}</span>
-          <span className="inline-flex items-center gap-1.5 text-sm font-medium">{U!.n}<small className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{U!.r}</small></span>
-          <Button variant="outline" size="sm" onClick={toggleFs} title="Full screen">⛶ <span className="max-[500px]:hidden">Full screen</span></Button>
+          <div className="relative w-full max-w-[280px] max-[1100px]:hidden">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              aria-label="Search transactions and products"
+              className="h-9 !pl-9"
+              placeholder="Search transactions, products..."
+              value={globalSearch}
+              onChange={(e) => { setGlobalSearch(e.target.value); setSearchOpen(true); }}
+              onFocus={() => setSearchOpen(true)}
+              onBlur={() => setSearchOpen(false)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && firstMatch) openResult(firstMatch.view);
+                if (e.key === "Escape") setSearchOpen(false);
+              }}
+            />
+            {searchOpen && search && (
+              <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+                {itemMatches.length > 0 && (
+                  <div className="border-b border-border p-1.5">
+                    <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Products</p>
+                    {itemMatches.map((item) => (
+                      <button key={item.id} type="button" className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onMouseDown={(e) => e.preventDefault()} onClick={() => openResult("inv")}>
+                        <span className="truncate font-medium">{item.name}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{item.code}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {saleMatches.length > 0 && (
+                  <div className="p-1.5">
+                    <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Transactions</p>
+                    {saleMatches.map((sale) => (
+                      <button key={sale.id} type="button" className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onMouseDown={(e) => e.preventDefault()} onClick={() => openResult("sales")}>
+                        <span className="truncate font-medium">{sale.id}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{sale.cust?.n || sale.cn || "Walk-in"}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {!itemMatches.length && !saleMatches.length && (
+                  <p className="p-4 text-center text-sm text-muted-foreground">No transactions or products found.</p>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="relative">
+            <CalendarDays className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Select aria-label="Date filter" title="Date filter" value={dateRange} onChange={(e) => setDateRange(e.target.value as DateRange)} className="!h-8 w-auto appearance-none !pl-9 !pr-8">
+              <option value="all">All</option>
+              <option value="today">Today</option>
+              <option value="week">This week</option>
+              <option value="month">This month</option>
+            </Select>
+            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          </div>
+          <Button variant="ghost" size="sm" className="h-11 gap-2 px-2" title="Account">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{initials || "U"}</span>
+            <span className="flex min-w-0 flex-col items-start leading-tight max-[600px]:hidden">
+              <span className="max-w-32 truncate text-sm font-medium">{U!.n}</span>
+              <small className="mt-0.5 text-[11px] text-muted-foreground">{role}</small>
+            </span>
+          </Button>
           </header>
           <main className={`w-full max-w-none min-w-0 p-5 max-[720px]:p-2.5 ${V === "pos" ? "flex min-h-0 max-w-none flex-1 p-3 max-[720px]:p-2.5" : ""}
           [&_.card]:mb-4 [&_.card]:rounded-xl [&_.card]:border [&_.card]:border-border [&_.card]:bg-card [&_.card]:p-4 [&_.card]:text-card-foreground [&_.card]:shadow-sm

@@ -25,6 +25,7 @@ const ensureBadgeCodes = (store: Store) => {
 };
 
 export interface Disc { t: "p" | "m"; v: number }
+export type DateRange = "all" | "today" | "week" | "month";
 export interface AppCtx {
   S: Store; U: User | null; V: string; setV: (v: string) => void; loading: boolean; hasSession: boolean; sessionKnown: boolean;
   rerender: () => void; save: () => Promise<boolean>; refresh: () => Promise<Store | null>; toast: (t: string, type?: "success") => void;
@@ -37,6 +38,8 @@ export interface AppCtx {
   cust: Cust & { open?: boolean }; setCust: (c: Cust & { open?: boolean }) => void;
   disc: Disc; setDisc: (d: Disc) => void;
   pay: string; setPay: (p: string) => void;
+  dateRange: DateRange; setDateRange: (range: DateRange) => void;
+  globalSearch: string; setGlobalSearch: (query: string) => void;
 }
 const Ctx = createContext<AppCtx>(null as unknown as AppCtx);
 export const useApp = () => useContext(Ctx);
@@ -57,6 +60,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [cust, setCust] = useState<Cust & { open?: boolean }>(emptyCust());
   const [disc, setDisc] = useState<Disc>({ t: "p", v: 0 });
   const [pay, setPay] = useState("Cash");
+  const [dateRange, setDateRange] = useState<DateRange>("today");
+  const [globalSearch, setGlobalSearch] = useState("");
   const [retryCount, setRetryCount] = useState(0);
 
   const toast = useCallback((t: string, type?: "success") => {
@@ -211,7 +216,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setU((current) => current ? s.users.find((user) => user.u === current.u) || null : null);
       tick();
     },
-    cart, setCart, cust, setCust, disc, setDisc, pay, setPay,
+    cart, setCart, cust, setCust, disc, setDisc, pay, setPay, dateRange, setDateRange,
+    globalSearch, setGlobalSearch,
   };
   return (
     <Ctx.Provider value={v}>

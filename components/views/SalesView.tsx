@@ -22,17 +22,16 @@ interface Filters {
   to: string;
   payment: string;
   cashier: string;
-  query: string;
   named: boolean;
 }
 type SalesPanel = "history" | "reports";
 type Period = "d" | "w" | "m" | "a";
 
 export default function SalesView() {
-  const { S, U, admin, modal, toast } = useApp();
+  const { S, U, admin, modal, toast, globalSearch, setGlobalSearch } = useApp();
   const { receipt, letter } = useReceipt();
   const [filters, setFilters] = useState<Filters>({
-    status: "", from: "", to: "", payment: "", cashier: "", query: "", named: false,
+    status: "", from: "", to: "", payment: "", cashier: "", named: false,
   });
   const [page, setPage] = useState(1);
   const [panel, setPanel] = useState<SalesPanel>("history");
@@ -72,11 +71,12 @@ export default function SalesView() {
   const clearFilters = () => {
     setPage(1);
     setSelectedPeriod("a");
-    setFilters({ status: "", from: "", to: "", payment: "", cashier: "", query: "", named: false });
+    setFilters({ status: "", from: "", to: "", payment: "", cashier: "", named: false });
+    setGlobalSearch("");
   };
 
   const list = () => {
-    const query = filters.query.trim().toLowerCase();
+    const query = globalSearch.trim().toLowerCase();
     return mine.filter((sale) => {
       const saleDay = day(sale.t);
       if (filters.from && saleDay < filters.from) return false;
@@ -224,7 +224,7 @@ export default function SalesView() {
             <div className="space-y-1.5"><label htmlFor="history-to" className="text-sm font-medium">To</label><Input id="history-to" type="date" value={filters.to} onChange={(e) => updateFilter("to", e.target.value)} /></div>
             <div className="space-y-1.5"><label htmlFor="history-payment" className="text-sm font-medium">Payment method</label><Select id="history-payment" value={filters.payment} onChange={(e) => updateFilter("payment", e.target.value)}><option value="">All methods</option>{payments.map((value) => <option key={value}>{value}</option>)}</Select></div>
             {admin() && <div className="space-y-1.5"><label htmlFor="history-cashier" className="text-sm font-medium">Cashier</label><Select id="history-cashier" value={filters.cashier} onChange={(e) => updateFilter("cashier", e.target.value)}><option value="">All cashiers</option>{cashiers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select></div>}
-            <div className="space-y-1.5 sm:col-span-2"><label htmlFor="history-search" className="text-sm font-medium">Search invoice, client, address, contact, or item</label><Input id="history-search" value={filters.query} onChange={(e) => updateFilter("query", e.target.value)} placeholder="Search sales history…" /></div>
+            <div className="space-y-1.5 sm:col-span-2"><label htmlFor="history-search" className="text-sm font-medium">Search invoice, client, address, contact, or item</label><Input id="history-search" value={globalSearch} onChange={(e) => { setPage(1); setGlobalSearch(e.target.value); }} placeholder="Search sales history…" /></div>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button variant={filters.named ? "default" : "outline"} size="sm" onClick={() => updateFilter("named", !filters.named)}><UserRoundCheck aria-hidden="true" />Named clients only</Button>
