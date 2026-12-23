@@ -4,7 +4,7 @@ import { emptyCust, snap, useApp } from "@/lib/store";
 import { drawerConnected, drwOpen } from "@/lib/drawer";
 import { m2, vatCalc, vr } from "@/lib/utils";
 import type { Cust, Line } from "@/lib/types";
-import { processPosSale } from "@/lib/supabase/repository";
+import { getNextReceiptNumber, processPosSale } from "@/lib/supabase/repository";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -303,9 +303,10 @@ export default function PosView() {
     const methodType = S.co.pm?.find((item) => item.n === method)?.t || (method === "Cash" ? "cash" : method === "Credit" ? "credit" : "ref");
     if (methodType === "ref" && !ref.trim()) return toast("Enter reference number");
     const cu = { n: cust.n.trim(), a: cust.a.trim(), c: cust.c.trim(), t: cust.t.trim(), b: cust.b.trim() };
-    const receiptNumber = saleSlots[currentSale].documentNumber;
+    let receiptNumber: string;
     let processed: Awaited<ReturnType<typeof processPosSale>>;
     try {
+      receiptNumber = await getNextReceiptNumber();
       processed = await processPosSale({
         store: S, cashier: U!, shift: sh, receiptNumber, customer: cu, lines: cart.map((line) => ({ ...line })),
         discountType: disc.t === "p" ? "percent" : "fixed",
@@ -325,20 +326,26 @@ export default function PosView() {
       await save();
     }
     if (pay === "Cash" && S.co.drw && drawerConnected()) drwOpen(toast);
-    clearAll(processed.receiptNumber); setDisc({ t: "p", v: 0 }); setQ(""); setTn(""); setRf(""); rerender();
+    clearAll(processed.receiptNumber, receiptNumber); setDisc({ t: "p", v: 0 }); setQ(""); setTn(""); setRf(""); rerender();
     receipt(sale.id);
   };
 
   const cd = (k: keyof typeof cust, v: string) => setCust({ ...cust, [k]: v });
-  const clearAll = (completedDocumentNumber?: string) => {
+  const clearAll = (completedDocumentNumber?: string, checkedDocumentNumber?: string) => {
     setCart([]); setCust(emptyCust()); setSelectedLine(0); setDisc({ t: "p", v: 0 }); setPay("Cash"); setTn(""); setRf("");
     setCustomerOpen(false);
     setSaleSlots((slots) => {
       const currentSlot = slots[currentSale];
       const completedSequence = completedDocumentNumber ? documentSequence(completedDocumentNumber) : null;
       const currentSequence = documentSequence(currentSlot.documentNumber);
+      const checkedSequence = checkedDocumentNumber ? documentSequence(checkedDocumentNumber) : null;
       if (completedSequence == null || currentSequence == null) {
         return slots.map((slot, index) => index === currentSale ? emptySlot(slot.documentNumber) : slot);
+      }
+      if (checkedSequence != null && checkedSequence !== currentSequence) {
+        return slots.map((slot, index) => index === currentSale
+          ? emptySlot(formatDocumentNumber(completedSequence + 1))
+          : slot);
       }
       let nextSequence = completedSequence + 1;
       const updated = slots.map((slot, index) => {

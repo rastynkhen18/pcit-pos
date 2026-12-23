@@ -660,6 +660,15 @@ export async function processPosSale(input: {
   }
 }
 
+export async function getNextReceiptNumber(): Promise<string> {
+  const result = await getSupabaseBrowserClient().from("sales")
+    .select("receipt_number").order("receipt_number", { ascending: false }).limit(1);
+  const rows = check(result) as { receipt_number?: string | null }[];
+  const match = /^S([0-9]+)$/.exec(rows[0]?.receipt_number || "");
+  const nextSequence = match ? Number(match[1]) + 1 : 1;
+  return `S${String(nextSequence).padStart(6, "0")}`;
+}
+
 export async function processPosVoid(input: {
   sale: Sale; cashier: User; approver: User; reason: string; shift: Shift | undefined;
 }): Promise<Store> {
