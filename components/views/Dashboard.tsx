@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useApp } from "@/lib/store";
 import { EXC, allRets, day, m2, today, uniqueId } from "@/lib/utils";
-import { AlertTriangle, CircleDollarSign, CreditCard, Plus, ReceiptText, TrendingUp } from "lucide-react";
+import { AlertTriangle, ArrowRight, CircleDollarSign, CreditCard, Plus, ReceiptText, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -186,7 +186,9 @@ export default function Dashboard() {
             <div>
               <CardTitle>Recent Transactions</CardTitle>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setV("sales")}>View all</Button>
+            <Button variant="ghost" size="sm" onClick={() => setV("sales")}>
+              View all<ArrowRight aria-hidden="true" />
+            </Button>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
