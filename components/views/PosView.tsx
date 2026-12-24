@@ -324,41 +324,29 @@ export default function PosView() {
       await save();
     }
     if (pay === "Cash" && S.co.drw && drawerConnected()) drwOpen(toast);
-    clearAll(processed.receiptNumber, documentNumber); setDisc({ t: "p", v: 0 }); setQ(""); setTn(""); setRf(""); rerender();
+    clearAll(documentNumber); setDisc({ t: "p", v: 0 }); setQ(""); setTn(""); setRf(""); rerender();
     receipt(sale.id);
   };
 
   const cd = (k: keyof typeof cust, v: string) => setCust({ ...cust, [k]: v });
-  const clearAll = (completedDocumentNumber?: string, checkedDocumentNumber?: string) => {
+  const clearAll = (completedDocumentNumber?: string) => {
     setCart([]); setCust(emptyCust()); setSelectedLine(0); setDisc({ t: "p", v: 0 }); setPay("Cash"); setTn(""); setRf("");
     setCustomerOpen(false);
     setSaleSlots((slots) => {
       const currentSlot = slots[currentSale];
       const completedSequence = completedDocumentNumber ? documentSequence(completedDocumentNumber) : null;
-      const currentSequence = documentSequence(currentSlot.documentNumber);
-      const checkedSequence = checkedDocumentNumber ? documentSequence(checkedDocumentNumber) : null;
-      if (completedSequence == null || currentSequence == null) {
+      if (completedSequence == null || documentSequence(currentSlot.documentNumber) == null) {
         return slots.map((slot, index) => index === currentSale ? emptySlot(slot.documentNumber) : slot);
       }
-      if (checkedSequence != null && checkedSequence !== currentSequence) {
-        return slots.map((slot, index) => index === currentSale
-          ? emptySlot(formatDocumentNumber(completedSequence + 1))
-          : slot);
-      }
-      let nextSequence = completedSequence + 1;
+      let nextSequence = completedSequence + 2;
       const updated = slots.map((slot, index) => {
-        if (index === currentSale) return emptySlot();
-        if (completedSequence !== currentSequence) {
-          const documentNumber = formatDocumentNumber(nextSequence++);
-          return { ...slot, documentNumber };
+        if (index === currentSale) return emptySlot(formatDocumentNumber(completedSequence + 1));
+        const sequence = documentSequence(slot.documentNumber);
+        if (sequence != null && sequence > completedSequence) {
+          return { ...slot, documentNumber: formatDocumentNumber(nextSequence++) };
         }
         return slot;
       });
-      updated[currentSale] = emptySlot(formatDocumentNumber(
-        completedSequence === currentSequence
-          ? Math.max(...slots.map((slot) => documentSequence(slot.documentNumber) || 0)) + 1
-          : nextSequence,
-      ));
       return updated;
     });
   };

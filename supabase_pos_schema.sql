@@ -329,7 +329,7 @@ begin
   if p_receipt_number is null or length(trim(p_receipt_number)) = 0 then
     raise exception 'Receipt number is required';
   end if;
-  v_receipt_number := 'S' || lpad(nextval('public.sale_receipt_number_seq')::text, 6, '0');
+  v_receipt_number := trim(p_receipt_number);
   if p_payment_method is null or p_payment_method not in ('Cash', 'GCash', 'Bank Transfer', 'Credit') then
     raise exception 'Unsupported payment method';
   end if;
