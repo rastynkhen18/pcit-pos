@@ -4,7 +4,7 @@ import { emptyCust, snap, useApp } from "@/lib/store";
 import { drawerConnected, drwOpen } from "@/lib/drawer";
 import { m2, vatCalc, vr } from "@/lib/utils";
 import type { Cust, Line } from "@/lib/types";
-import { getNextReceiptNumber, processPosSale } from "@/lib/supabase/repository";
+import { processPosSale } from "@/lib/supabase/repository";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -303,12 +303,10 @@ export default function PosView() {
     const methodType = S.co.pm?.find((item) => item.n === method)?.t || (method === "Cash" ? "cash" : method === "Credit" ? "credit" : "ref");
     if (methodType === "ref" && !ref.trim()) return toast("Enter reference number");
     const cu = { n: cust.n.trim(), a: cust.a.trim(), c: cust.c.trim(), t: cust.t.trim(), b: cust.b.trim() };
-    let receiptNumber: string;
     let processed: Awaited<ReturnType<typeof processPosSale>>;
     try {
-      receiptNumber = await getNextReceiptNumber();
       processed = await processPosSale({
-        store: S, cashier: U!, shift: sh, receiptNumber, customer: cu, lines: cart.map((line) => ({ ...line })),
+        store: S, cashier: U!, shift: sh, receiptNumber: documentNumber, customer: cu, lines: cart.map((line) => ({ ...line })),
         discountType: disc.t === "p" ? "percent" : "fixed",
         discountInput: disc.t === "p" ? Math.min(Math.max(disc.v, 0), 100) : T.d,
         paymentMethod: method, paymentReference: ref, amountPaid: method === "Cash" ? tnum : T.total,
@@ -326,7 +324,7 @@ export default function PosView() {
       await save();
     }
     if (pay === "Cash" && S.co.drw && drawerConnected()) drwOpen(toast);
-    clearAll(processed.receiptNumber, receiptNumber); setDisc({ t: "p", v: 0 }); setQ(""); setTn(""); setRf(""); rerender();
+    clearAll(processed.receiptNumber, documentNumber); setDisc({ t: "p", v: 0 }); setQ(""); setTn(""); setRf(""); rerender();
     receipt(sale.id);
   };
 
