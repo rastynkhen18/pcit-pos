@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactElement } from "react";
+import { type ReactElement } from "react";
 import { useApp, type DateRange } from "@/lib/store";
 import { toggleFs } from "@/lib/fullscreen";
 import { Button } from "@/components/ui/button";
@@ -94,15 +94,8 @@ function NavigationItems({ tabs, activeView, setView }: {
   });
 }
 
-export default function Shell() {
-  const { S, U, V, setV, admin, login, dateRange, setDateRange, globalSearch, setGlobalSearch } = useApp();
-  const [searchOpen, setSearchOpen] = useState(false);
-  const tabs: [keyof typeof NAV_ICONS, string][] = [["pos", "POS"], ["shift", "Shift"], ["att", "Time & Payroll"], ["sales", "Sales"]];
-  if (admin()) tabs.push(["inv", "Inventory"], ["sup", "Suppliers"], ["usr", "Users"], ["set", "Settings"], ["bak", "Backup"]);
-  if (admin()) tabs.unshift(["dash", "Dashboard"]);
-  const View = VIEWS[tabs.some((t) => t[0] === V) ? V : "pos"];
-  const initials = U!.n.split(/\s+/).filter(Boolean).slice(0, 2).map((name) => name[0]).join("").toUpperCase();
-  const role = U!.r === "admin" ? "Administrator" : "Cashier";
+function GlobalSearchModal() {
+  const { S, U, admin, setV, closeM, globalSearch, setGlobalSearch } = useApp();
   const search = globalSearch.trim().toLowerCase();
   const searchableSales = admin() ? S.sales : S.sales.filter((sale) => sale.cashier === U!.u);
   const itemMatches = admin() && search
@@ -114,11 +107,82 @@ export default function Shell() {
       sale.ref, sale.pay, ...sale.lines.flatMap((line) => [line.name, line.sn]),
     ].join(" ").toLowerCase().includes(search)).slice(0, 5)
     : [];
-  const firstMatch = itemMatches[0] ? { view: "inv" as const, label: itemMatches[0].name } : saleMatches[0] ? { view: "sales" as const, label: saleMatches[0].id } : null;
   const openResult = (view: "inv" | "sales") => {
     setV(view);
-    setSearchOpen(false);
+    closeM();
   };
+
+  return (
+    <div className="global-search-modal flex min-w-0 flex-col gap-4 text-foreground">
+      <div className="pr-8">
+        <h2 className="m-0 text-lg font-semibold">Search</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Search transactions and products.</p>
+      </div>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Input
+          autoFocus
+          aria-label="Search transactions and products"
+          className="h-11 !pl-10"
+          placeholder="Search transactions, products..."
+          value={globalSearch}
+          onChange={(e) => setGlobalSearch(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              if (itemMatches[0]) openResult("inv");
+              else if (saleMatches[0]) openResult("sales");
+            }
+          }}
+        />
+      </div>
+      {!search && (
+        <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+          Type to search products and transactions.
+        </p>
+      )}
+      {search && itemMatches.length > 0 && (
+        <section className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Products</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {itemMatches.map((item) => (
+              <button key={item.id} type="button" className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border p-3 text-left hover:bg-accent" onClick={() => openResult("inv")}>
+                <span className="truncate text-sm font-medium">{item.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{item.code}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {search && saleMatches.length > 0 && (
+        <section className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Transactions</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {saleMatches.map((sale) => (
+              <button key={sale.id} type="button" className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border p-3 text-left hover:bg-accent" onClick={() => openResult("sales")}>
+                <span className="truncate text-sm font-medium">{sale.id}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{sale.cust?.n || sale.cn || "Walk-in"}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {search && !itemMatches.length && !saleMatches.length && (
+        <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+          No transactions or products found.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function Shell() {
+  const { S, U, V, setV, admin, login, dateRange, setDateRange, globalSearch, modal } = useApp();
+  const tabs: [keyof typeof NAV_ICONS, string][] = [["pos", "POS"], ["shift", "Shift"], ["att", "Time & Payroll"], ["sales", "Sales"]];
+  if (admin()) tabs.push(["inv", "Inventory"], ["sup", "Suppliers"], ["usr", "Users"], ["set", "Settings"], ["bak", "Backup"]);
+  if (admin()) tabs.unshift(["dash", "Dashboard"]);
+  const View = VIEWS[tabs.some((t) => t[0] === V) ? V : "pos"];
+  const initials = U!.n.split(/\s+/).filter(Boolean).slice(0, 2).map((name) => name[0]).join("").toUpperCase();
+  const role = U!.r === "admin" ? "Administrator" : "Cashier";
   const currentDate = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -174,43 +238,9 @@ export default function Shell() {
               className="h-9 !pl-9"
               placeholder="Search transactions, products..."
               value={globalSearch}
-              onChange={(e) => { setGlobalSearch(e.target.value); setSearchOpen(true); }}
-              onFocus={() => setSearchOpen(true)}
-              onBlur={() => setSearchOpen(false)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && firstMatch) openResult(firstMatch.view);
-                if (e.key === "Escape") setSearchOpen(false);
-              }}
+              readOnly
+              onFocus={() => modal(<GlobalSearchModal />)}
             />
-            {searchOpen && search && (
-              <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
-                {itemMatches.length > 0 && (
-                  <div className="border-b border-border p-1.5">
-                    <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Products</p>
-                    {itemMatches.map((item) => (
-                      <button key={item.id} type="button" className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onMouseDown={(e) => e.preventDefault()} onClick={() => openResult("inv")}>
-                        <span className="truncate font-medium">{item.name}</span>
-                        <span className="shrink-0 text-xs text-muted-foreground">{item.code}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {saleMatches.length > 0 && (
-                  <div className="p-1.5">
-                    <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Transactions</p>
-                    {saleMatches.map((sale) => (
-                      <button key={sale.id} type="button" className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onMouseDown={(e) => e.preventDefault()} onClick={() => openResult("sales")}>
-                        <span className="truncate font-medium">{sale.id}</span>
-                        <span className="shrink-0 text-xs text-muted-foreground">{sale.cust?.n || sale.cn || "Walk-in"}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {!itemMatches.length && !saleMatches.length && (
-                  <p className="p-4 text-center text-sm text-muted-foreground">No transactions or products found.</p>
-                )}
-              </div>
-            )}
           </div>
           <div className="relative">
             <CalendarDays className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
