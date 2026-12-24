@@ -130,8 +130,15 @@ export default function Shell() {
     <TooltipProvider>
       <SidebarProvider className={`w-full bg-background text-foreground ${V === "pos" ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
         <Sidebar collapsible="icon" className="print:hidden">
-          <SidebarHeader className="min-h-16 justify-center border-b border-sidebar-border group-data-[collapsible=icon]:hidden">
-            {S.co.logo ? <LogoImg h={38} className="max-w-full object-contain" /> : null}
+          <SidebarHeader className="min-h-16 flex-row items-center justify-between border-b border-sidebar-border group-data-[collapsible=icon]:justify-center">
+            <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+              {S.co.logo ? <LogoImg h={38} className="max-w-full object-contain" /> : null}
+            </div>
+            <SidebarTrigger
+              title="Toggle navigation"
+              aria-label="Toggle navigation"
+              className="shrink-0"
+            />
           </SidebarHeader>
           <SidebarContent>
             <SidebarGroup>
@@ -153,9 +160,8 @@ export default function Shell() {
             </SidebarMenu>
           </SidebarFooter>
         </Sidebar>
-        <SidebarInset className="min-w-0">
-          <header className="relative z-40 flex min-h-[64px] items-center gap-3 border-b border-border bg-card px-5 py-2.5 text-foreground print:hidden max-[720px]:min-h-12 max-[720px]:px-3">
-          <SidebarTrigger title="Toggle navigation" aria-label="Toggle navigation" />
+        <SidebarInset className="min-w-0 max-[767px]:ml-14">
+          <header className="sticky top-0 z-40 flex min-h-[64px] items-center gap-3 border-b border-border bg-card px-5 py-2.5 text-foreground print:hidden max-[720px]:min-h-12 max-[720px]:px-3">
           <div className="flex min-w-0 flex-col leading-tight">
             <b className="text-sm">{(tabs.find((t) => t[0] === V) || [])[1]}</b>
             <small className="mt-0.5 truncate text-[11px] text-muted-foreground">{currentDate}</small>
